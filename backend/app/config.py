@@ -32,7 +32,6 @@ WECOM_TO_USER = os.getenv("WECOM_TO_USER", "").strip()
 BARK_BASE_URL = os.getenv("BARK_BASE_URL", "https://api.day.app").strip().rstrip("/")
 BARK_DEVICE_KEY = os.getenv("BARK_DEVICE_KEY", "").strip()
 BARK_SOUND = os.getenv("BARK_SOUND", "").strip()
-BARK_GROUP = os.getenv("BARK_GROUP", "").strip()
 WIN_WX_RELAY_URL = os.getenv("WIN_WX_RELAY_URL", "").strip()
 WIN_WX_RELAY_TOKEN = os.getenv("WIN_WX_RELAY_TOKEN", "").strip()
 

@@ -38,7 +38,7 @@ async def check(config, directory, client, manual=False):
 
         def manual_field_warning(exc):
             logging.warning("%s", exc)
-            state.queue("warning", "myPlan c_gpa 字段异常", str(exc), now())
+            state.field_warning(str(exc), now())
             state.deliver(path, client, now)
 
         try:
@@ -65,7 +65,7 @@ async def check(config, directory, client, manual=False):
             logging.error("检查失败 · %s", reason)
             state.failure(reason, now())
         else:
-            state.success(reading, now())
+            state.success(reading, now(), config)
             logging.info("c_gpa=%s  路径 %s", reading.value, reading.path)
             return 0 if state.deliver(path, client, now) else 1
 

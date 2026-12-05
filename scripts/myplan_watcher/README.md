@@ -23,7 +23,7 @@ cp -n .env.example .env
 .venv/bin/python watcher.py --once
 ```
 
-在弹出的窗口中完成 UNSW SSO 和 MFA，出现提示时可选择 **Stay signed in**。人工登录会持续监听，在终端显示有效值及 JSON 路径后退出。若已登录但页面没有再次请求审计数据，可在同一窗口刷新。人工登录成功也会建立首次基准或发送恢复通知。随后运行的 `--once` 使用已保存的 Profile。
+在弹出的窗口中完成 UNSW SSO 和 MFA，出现提示时可选择 **Stay signed in**。人工登录会持续监听，在终端显示有效值及 JSON 路径后退出。若已登录但页面没有再次请求审计数据，可在同一窗口刷新。人工登录成功也会保存观测值并刷新心跳。随后运行的 `--once` 使用已保存的 Profile。
 
 ## 树莓派 Ubuntu ARM64
 
@@ -72,22 +72,22 @@ journalctl -u myplan-watcher -f
 | `HEADLESS` | `true`。可设为 `false` 调试。人工登录始终显示窗口 |
 | `CHROMIUM_EXECUTABLE_PATH` | 留空使用 Playwright 配套 Chromium |
 | `NOTIFY_URL` | `http://127.0.0.1:8000/api/v1/notify`。部署时修改过后端端口的，相应调整此值 |
+| `CWAM_CHANGE_BARK_LEVEL` | CWAM 变动默认为 `critical`，也可设为 `timeSensitive` |
 | `NOTIFY_API_KEY` | 与后端配置相同的密钥，通过 `X-Notify-Key` 请求头发送 |
 
 进程环境变量优先于本目录的 `.env`。每次 POST 发送 `source="myplan-watcher"`、`level`、`title` 和 `body`，按事件附上 `dedup_key` 和 `cooldown_sec`。后端也接受 Bearer 鉴权。可用 `curl -fsS http://127.0.0.1:8000/api/v1/notify/health` 检查已配置的渠道。[后端路由](../../backend/app/routers/notify.py) · [后端配置](../../backend/app/config.py)
 
 | 事件 | 通知与状态 |
 | --- | --- |
-| 首次有效值 | `info`，记录原始值和完整 JSON 路径 |
-| 数值变化 | `critical`，标题与正文包含“旧值 -> 新值”和悉尼检测时间，去重键为 `myplan-cgpa-{新值}`。数值和等价字符串静默 |
-| 字段缺失、多键或值无效 | 立即 `warning`，记录匹配数量和所有匹配路径，或无效值的路径和类型，保留上次有效值 |
-| 停留在 SSO 登录域或接口返回 401/403 | `critical`，标记 `expired` 并提示 VNC 补登，冷却 6 小时。下次抓包成功发送恢复 `info` |
-| 非鉴权连续失败至少 3 轮 | `warning`，附错误摘要，冷却 4 小时 |
-| 悉尼时间 09:00 起当天首次成功 | `info` 心跳，包含当前值和检测时间，与基准、变动及恢复事件独立 |
+| 每次有效值（含首次） | 原子保存原始 `c_gpa` 和 JSON 路径，以悉尼时间刷新静默心跳 `❤️HH:MM(cwam: 值)`。固定 ID 为 `myplan-heartbeat`，每次更新均可投递 |
+| 数值变化 | 先保存本次值和待发事件，再发送独立的 CWAM 紧急告警和最新心跳。数值与等价数字字符串视为相同。告警附差值（可计算时）、悉尼时间及审计页链接 |
+| 字段缺失、多键或值无效 | 立即发送字段告警，保留上次有效值 |
+| 登录过期 | `timeSensitive` 提示 VNC 补登，冷却 6 小时。恢复时发 `passive` 通知并刷新心跳 |
+| 非鉴权连续失败至少 3 轮 | `active` 告警，冷却 4 小时 |
 
 ## 状态与排查
 
-`portal/data/myplan_watcher/state.json` 原子保存最近成功值、路径、检查和成功时间、鉴权状态、连续失败次数及最近一次已发送心跳的日期。待发送事件及冷却时间也随状态保存。推送失败时后续检查会尝试补发。后端返回 `partial` 表示部分渠道已送达，可按日志 ID 核查。若进程恰在服务端投递成功与本地落盘之间终止，重启后可能重复投递。
+`portal/data/myplan_watcher/state.json` 原子保存最近成功值、路径、检查和成功时间、鉴权状态及连续失败次数。待发送事件及冷却时间也随状态保存。推送失败时后续检查会尝试补发，待发心跳会合并为最新一次。后端返回 `partial` 表示部分渠道已送达，可按日志 ID 核查。若进程恰在服务端投递成功与本地落盘之间终止，重启后可能重复投递。
 
 - `--once` 返回 0 表示检查和推送均成功，1 表示检查失败或仍有待发事件，75 表示另一个进程持锁。守护进程空闲时释放锁，有头补登和定时检查可以共用同一 Profile。
 - `AUTH_EXPIRED` 来自审计页面或审计接口。日志中“推送返回 HTTP 401”指向本机推送密钥，应检查两个服务的 `NOTIFY_API_KEY`。

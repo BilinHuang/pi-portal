@@ -17,6 +17,13 @@ class NotifyRequest(BaseModel):
     channels: Optional[List[str]] = None
     dedup_key: Optional[str] = Field(default=None, min_length=1, max_length=256)
     cooldown_sec: int = Field(default=0, ge=0)
+    bark_level: Optional[Literal["passive", "active", "timeSensitive", "critical"]] = None
+    bark_id: Optional[str] = None
+    bark_sound: Optional[str] = None
+    bark_group: Optional[str] = None
+    bark_url: Optional[str] = None
+    bark_is_archive: Optional[bool] = None
+    bark_call: Optional[bool] = None
 
 
 class ChannelResult(BaseModel):

@@ -41,7 +41,7 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
             NOTIFY_ROUTES={"info": ["wxpusher"], "warning": ["wxpusher"], "critical": ["wxpusher", "bark"]},
             WXPUSHER_APP_TOKEN="app-token", WXPUSHER_UID="UID_test",
             BARK_BASE_URL="https://bark.test", BARK_DEVICE_KEY="device-key",
-            BARK_SOUND="bell", BARK_GROUP="pi", WECOM_CORP_ID="",
+            BARK_SOUND="bell", WECOM_CORP_ID="",
             WIN_WX_RELAY_URL="http://relay.test/notify", WIN_WX_RELAY_TOKEN="relay-token",
         )
         settings.start()
@@ -126,8 +126,37 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, {"relay.test": 2, "bark.test": 1, "wxpusher.zjiecode.com": 1})
         self.assertEqual(bark_payloads, [{"level": "timeSensitive", "title": MESSAGE["title"],
                                          "body": MESSAGE["body"], "device_key": "device-key",
-                                         "group": "pi", "sound": "bell"}])
+                                         "group": "myplan-watcher-alert", "sound": "bell"}])
         self.assertEqual(relay_payloads[0], ("Bearer relay-token", {**MESSAGE, "level": "critical"}))
+
+    async def test_bark_defaults_and_overrides(self):
+        payloads = []
+
+        def record(request):
+            payloads.append(json.loads(request.content))
+            return self.success(request)
+
+        self.mock_http(record)
+        with patch.object(config, "BARK_SOUND", ""):
+            for level, native, suffix in (("info", "passive", "info"), ("warning", "active", "alert"),
+                                          ("critical", "timeSensitive", "alert")):
+                result = await self.send(level=level, channels=["bark"], bark_id="", bark_call=False)
+                self.assertEqual(result.json()["status"], "sent")
+                self.assertEqual(payloads[-1], {"device_key": "device-key", "title": MESSAGE["title"],
+                                 "body": MESSAGE["body"], "level": native, "group": f"myplan-watcher-{suffix}"})
+        for native in ("passive", "active", "timeSensitive", "critical"):
+            archive = native != "active"
+            result = await self.send(channels=["bark"], bark_level=native, bark_id="myplan-heartbeat",
+                                     bark_sound="silence", bark_group="myplan", bark_url="https://example.test/",
+                                     bark_is_archive=archive, bark_call=True)
+            self.assertEqual(result.json()["status"], "sent")
+            self.assertEqual(payloads[-1], {"device_key": "device-key", "title": MESSAGE["title"],
+                             "body": MESSAGE["body"], "level": native, "group": "myplan", "sound": "silence",
+                             "id": "myplan-heartbeat", "url": "https://example.test/",
+                             "isArchive": int(archive), "call": 1})
+            self.assertIs(type(payloads[-1]["isArchive"]), int)
+            self.assertIs(type(payloads[-1]["call"]), int)
+        self.assertEqual((await self.send(bark_level="urgent")).status_code, 422)
 
     async def test_concurrent_cooldown_and_persisted_pages(self):
         async def delayed(request):

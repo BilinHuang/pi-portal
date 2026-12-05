@@ -60,7 +60,7 @@ async def deliver(provider: BaseNotifyProvider, message: NotifyRequest) -> Chann
     for attempt in (1, 2):
         try:
             await asyncio.wait_for(
-                provider.send(message.title, message.body, message.level, message.source),
+                provider.send(message),
                 timeout=ATTEMPT_TIMEOUT,
             )
             return ChannelResult(status="sent", attempts=attempt)

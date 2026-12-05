@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -95,11 +96,11 @@ class StateTests(unittest.IsolatedAsyncioTestCase):
     def events(self):
         return [call.args[0] for call in self.client.send.call_args_list]
 
-    async def one(self, page, stamp=START):
+    async def one(self, page, stamp=START, config=CONFIG):
         async def fake_capture(config, directory, manual, invalid):
             return await capture.observe(page, config.url, manual, invalid)
         with patch.object(watcher, "capture", fake_capture), patch.object(watcher, "now", return_value=stamp):
-            return await watcher.check(CONFIG, self.directory, self.client)
+            return await watcher.check(config, self.directory, self.client)
 
     async def test_lifecycle_with_restart_and_cooldown(self):
         await self.one(Page([reply({"result": [{"c_gpa": 3.85}]})]))
@@ -112,14 +113,21 @@ class StateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(State.read(self.path).auth_status, "expired")
         await self.one(Page([reply({"c_gpa": "3.950"})]))
         events = self.events()
-        self.assertEqual([e["level"] for e in events], ["info", "critical", "critical", "info"])
-        for key in ["title", "body"]:
-            self.assertIn("3.85 -> 3.95", events[1][key])
-            self.assertIn(START.isoformat(), events[1][key])
-        self.assertEqual(events[1]["dedup_key"], "myplan-cgpa-3.95")
-        self.assertEqual(events[2]["dedup_key"], "myplan-auth-expired")
-        self.assertEqual(events[2]["cooldown_sec"], 21600)
-        self.assertIn("恢复", events[3]["title"])
+        self.assertEqual([e["level"] for e in events],
+                         ["info", "info", "critical", "info", "critical", "info", "info"])
+        change, expired, recovered = events[2], events[4], events[5]
+        self.assertEqual(change["title"], "🚨 CWAM 更新: 3.85 → 3.95")
+        self.assertIn("+0.10", change["body"])
+        self.assertIn(START.isoformat(), change["body"])
+        self.assertEqual(change["dedup_key"], "myplan-cwam-3.95")
+        self.assertEqual((change["bark_level"], change["bark_url"], change["bark_is_archive"]),
+                         ("critical", CONFIG.url, True))
+        self.assertNotIn("bark_id", change)
+        self.assertEqual((expired["dedup_key"], expired["cooldown_sec"], expired["bark_level"]),
+                         ("myplan-auth-expired", 21600, "timeSensitive"))
+        self.assertIn("恢复", recovered["title"])
+        self.assertEqual(recovered["bark_level"], "passive")
+        self.assertEqual([e["bark_group"] for e in [change, expired, recovered]], ["myplan-alert"] * 3)
         state = State.read(self.path)
         self.assertEqual((state.auth_status, state.consecutive_failures), ("ok", 0))
 
@@ -135,7 +143,8 @@ class StateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("匹配数=0", warnings[0]["body"])
         self.assertIn("$[1].c_gpa", warnings[1]["body"])
         alarms = [e for e in warnings if e.get("dedup_key") == "myplan-runtime-error"]
-        self.assertEqual([e["cooldown_sec"] for e in alarms], [14400])
+        self.assertEqual([(e["cooldown_sec"], e["bark_level"], e["bark_group"]) for e in alarms],
+                         [(14400, "active", "myplan-alert")])
 
     async def test_retry_once_and_count_per_check(self):
         with patch.object(watcher, "capture", side_effect=capture.CaptureTimeout("timeout")) as get, \
@@ -152,15 +161,43 @@ class StateTests(unittest.IsolatedAsyncioTestCase):
         self.client.send.side_effect = OSError("offline")
         await self.one(page("4"), START.replace(hour=9))
         failed = State.read(self.path)
-        self.assertIsNone(failed.last_heartbeat_date)
         self.assertEqual(failed.last_c_gpa, "4")
         self.assertEqual(len(failed.pending), 2)
         self.client.send.reset_mock(side_effect=True)
         for hour in [10, 14]:
             await self.one(page("4"), START.replace(hour=hour))
         await self.one(page("4"), (START + timedelta(days=1)).replace(hour=9))
-        self.assertEqual([e["level"] for e in self.events()], ["critical", "info", "info"])
-        self.assertEqual(State.read(self.path).last_heartbeat_date, "2026-12-06")
+        self.assertEqual([e["level"] for e in self.events()], ["critical", "info", "info", "info"])
+        self.assertIn("10:00", self.events()[1]["title"])
+        self.assertEqual(State.read(self.path).pending, [])
+
+    async def test_heartbeat_and_change_from_persisted_state(self):
+        def persisted_before_send(event):
+            self.assertEqual(State.read(self.path).last_c_gpa, expected)
+
+        self.client.send.side_effect = persisted_before_send
+        expected = "83.00"
+        await self.one(Page([reply({"c_gpa": expected})]))
+        heartbeat, = self.events()
+        self.assertEqual(heartbeat, {"level": "info", "title": "❤️07:00(cwam: 83.00)",
+                         "body": "myPlan 运行正常 | 2026-12-05 07:00 AEDT",
+                         "bark_level": "passive", "bark_id": "myplan-heartbeat", "bark_sound": "silence",
+                         "bark_group": "myplan-heartbeat", "bark_is_archive": True})
+        expected = 83
+        await self.one(Page([reply({"c_gpa": expected})]), START + timedelta(minutes=60))
+        self.assertEqual([e["bark_id"] for e in self.events()], ["myplan-heartbeat"] * 2)
+        self.assertEqual(self.events()[-1]["title"], "❤️08:00(cwam: 83)")
+
+        legacy = json.loads(self.path.read_text())
+        legacy.update(last_c_gpa="82.5", last_heartbeat_date="2026-12-04",
+                      pending=[{"heartbeat": "2026-12-04", "event": {"level": "info", "title": "旧心跳"}}])
+        self.path.write_text(json.dumps(legacy))
+        await self.one(Page([reply({"c_gpa": expected})]), config=replace(CONFIG, change_bark_level="timeSensitive"))
+        change, latest = self.events()[2:]
+        self.assertEqual(change["title"], "🚨 CWAM 更新: 82.5 → 83")
+        self.assertEqual(change["bark_level"], "timeSensitive")
+        self.assertEqual(latest["bark_id"], "myplan-heartbeat")
+        self.assertEqual(State.read(self.path).pending, [])
 
     def test_cooldown_boundary_and_lock(self):
         path = self.directory / "nested"
@@ -183,7 +220,7 @@ class StateTests(unittest.IsolatedAsyncioTestCase):
         self.client.send.side_effect = send
         await self.one(Page([reply({"c_gpa": 3})]))
         await self.one(Page([reply({"c_gpa": 4})]))
-        self.assertEqual([e["level"] for e in self.events()], ["info", "info", "critical"])
+        self.assertEqual([e["level"] for e in self.events()], ["info", "critical", "info"])
         self.assertEqual([item["event"]["level"] for item in State.read(self.path).pending], ["info"])
 
     def test_atomic_failure_preserves_old_state(self):

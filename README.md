@@ -146,6 +146,8 @@ AIzaSyYourActualGeminiApiKeyStringHere
 
 通道名用英文逗号分隔。需要 Windows 转发时可设置 `NOTIFY_CHANNELS_CRITICAL=wxpusher,bark,win_wx_relay`。转发端接收带 Bearer Token 的 JSON，字段为 `title`、`body`、`level`、`source`，成功接收后返回 2xx。发送请求也可用 `channels` 数组指定通道，空数组使用默认路由。
 
+Bark 接受可选字段 `bark_level`（`passive`、`active`、`timeSensitive`、`critical`）、`bark_id`、`bark_sound`、`bark_group`、`bark_url`、`bark_is_archive` 和 `bark_call`。中枢的 info、warning、critical 分别默认映射为 passive、active、timeSensitive。默认分组为 `{source}-info` 或 `{source}-alert`。相同 `bark_id` 可更新通知中心中的旧消息。iPhone 需为 Bark 开启重要警告权限才能在静音时收到响铃。[Bark 参数说明](https://github.com/Finb/Bark/blob/master/docs/en-us/params.md)
+
 ### 真实联调
 
 在调用端设置与服务端相同的 `NOTIFY_API_KEY`。以下地址适用于在后端所在机器执行，在局域网其他设备上调用时改为树莓派地址。

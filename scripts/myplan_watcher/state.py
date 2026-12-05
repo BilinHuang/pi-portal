@@ -7,6 +7,7 @@ import tempfile
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -40,7 +41,6 @@ class State:
     last_success_at: str | None = None
     auth_status: str = "ok"
     consecutive_failures: int = 0
-    last_heartbeat_date: str | None = None
     pending: list = field(default_factory=list)
     cooldowns: dict = field(default_factory=dict)
 
@@ -48,7 +48,9 @@ class State:
     def read(cls, path):
         try:
             with path.open(encoding="utf-8") as handle:
-                return cls(**json.load(handle))
+                saved = json.load(handle)
+            saved.pop("last_heartbeat_date", None)  # state from the daily-heartbeat scheduler
+            return cls(**saved)
         except FileNotFoundError:
             return cls()
 
@@ -68,8 +70,8 @@ class State:
         finally:
             temp.unlink(missing_ok=True)
 
-    def queue(self, level, title, body, now, key=None, cooldown=None, heartbeat=None):
-        event = {"level": level, "title": title, "body": body}
+    def queue(self, level, title, body, now, key=None, cooldown=None, **bark):
+        event = {"level": level, "title": title, "body": body, **bark}
         if key:
             event["dedup_key"] = key
         if cooldown:
@@ -78,32 +80,35 @@ class State:
             if any(item["event"].get("dedup_key") == key for item in self.pending):
                 return
             event["cooldown_sec"] = cooldown
-        self.pending.append({"event": event, "heartbeat": heartbeat})
+        self.pending.append({"event": event})
 
-    def success(self, reading, now):
+    def success(self, reading, now, config):
+        now = now.astimezone(SYDNEY)
         stamp = now.isoformat(timespec="seconds")
         value = reading.value
         old = self.last_c_gpa
+        # Replace an unsent heartbeat (including the older daily format) with the latest.
+        self.pending = [item for item in self.pending if not item.get("heartbeat")
+                        and item["event"].get("bark_id") != "myplan-heartbeat"]
+        before, after = normalized(old), normalized(value)
+        if old is not None and before != after:
+            body = f"旧 cwam: {old} | 新 cwam: {value}"
+            if isinstance(before, Decimal) and isinstance(after, Decimal):
+                body += f" | 差值: {after - before:+f}"
+            self.queue("critical", f"🚨 CWAM 更新: {old} → {value}", f"{body} | 悉尼 {stamp}",
+                       now, key=f"myplan-cwam-{value}", bark_level=config.change_bark_level,
+                       bark_group="myplan-alert", bark_url=config.url, bark_is_archive=True)
         if self.auth_status == "expired":
-            self.queue("info", "myPlan 登录已恢复", f"{stamp} 已重新读到 c_gpa={value}", now)
-        if old is None:
-            self.queue("info", "myPlan c_gpa 基准已建立",
-                       f"{reading.path} = {value}，悉尼检测时间 {stamp}", now)
-        elif normalized(old) != normalized(value):
-            change = f"{old} -> {value}"
-            self.queue("critical", f"myPlan c_gpa {change}（{stamp}）",
-                       f"{reading.path}，{change}，悉尼检测时间 {stamp}", now,
-                       key=f"myplan-cgpa-{value}")
+            self.queue("info", "myPlan 登录已恢复", f"{stamp} 已重新读到 cwam={value}", now,
+                       bark_level="passive", bark_group="myplan-alert")
         self.auth_status = "ok"
         self.consecutive_failures = 0
         self.last_checked_at = self.last_success_at = stamp
         self.last_c_gpa = value
         self.last_json_path = reading.path
-        today = now.date().isoformat()
-        if (now.hour >= 9 and self.last_heartbeat_date != today
-                and not any(item["heartbeat"] == today for item in self.pending)):
-            self.queue("info", "myPlan 每日心跳", f"c_gpa={value}，最近检测时间 {stamp}",
-                       now, heartbeat=today)
+        self.queue("info", f"❤️{now:%H:%M}(cwam: {value})", f"myPlan 运行正常 | {now:%Y-%m-%d %H:%M %Z}",
+                   now, bark_level="passive", bark_id="myplan-heartbeat", bark_sound="silence",
+                   bark_group="myplan-heartbeat", bark_is_archive=True)
 
     def expired(self, reason, now):
         self.last_checked_at = now.isoformat(timespec="seconds")
@@ -111,17 +116,23 @@ class State:
         self.consecutive_failures = 0
         self.queue("critical", "myPlan 登录失效 · AUTH_EXPIRED",
                    f"{reason}。请在树莓派 VNC 桌面运行 manual_login.py 完成 SSO + MFA。",
-                   now, key="myplan-auth-expired", cooldown=21600)
+                   now, key="myplan-auth-expired", cooldown=21600,
+                   bark_level="timeSensitive", bark_group="myplan-alert")
+
+    def field_warning(self, reason, now):
+        self.queue("warning", "myPlan cwam 字段异常", reason.replace("中 c_gpa 匹配数", "中 cwam 匹配数"), now,
+                   bark_level="active", bark_group="myplan-alert")
 
     def failure(self, reason, now, invalid=False):
         self.last_checked_at = now.isoformat(timespec="seconds")
         self.consecutive_failures += 1
         if invalid:
-            self.queue("warning", "myPlan c_gpa 字段异常", reason, now)
+            self.field_warning(reason, now)
         if self.consecutive_failures >= 3:
             self.queue("warning", "myPlan 连续运行异常",
-                       f"连续失败 {self.consecutive_failures} 次。{reason}",
-                       now, key="myplan-runtime-error", cooldown=14400)
+                       f"连续失败 {self.consecutive_failures} 次。{reason.replace('中 c_gpa 匹配数', '中 cwam 匹配数')}",
+                       now, key="myplan-runtime-error", cooldown=14400,
+                       bark_level="active", bark_group="myplan-alert")
 
     def deliver(self, path, client, clock=lambda: datetime.now(SYDNEY)):
         # Commit the observation and its events together before any network I/O.
@@ -140,8 +151,6 @@ class State:
                 logging.error("推送失败 (%s)，%d 条待发送，将在下次检查重试",
                               getattr(exc, "code", type(exc).__name__), len(self.pending))
                 break
-            if item["heartbeat"]:
-                self.last_heartbeat_date = max(self.last_heartbeat_date or "", item["heartbeat"])
             if "cooldown_sec" in event:
                 self.cooldowns[event["dedup_key"]] = clock().timestamp() + event["cooldown_sec"]
             self.pending.remove(item)

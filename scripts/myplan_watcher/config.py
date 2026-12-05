@@ -18,6 +18,7 @@ class Config:
     executable: str | None
     notify_url: str
     api_key: str
+    change_bark_level: str = "critical"
 
 
 def load() -> Config:
@@ -32,5 +33,8 @@ def load() -> Config:
     key = os.getenv("NOTIFY_API_KEY", "").strip()
     if not key:
         raise ValueError("请在 watcher 的 .env 中填写与后端一致的 NOTIFY_API_KEY")
+    change_level = os.getenv("CWAM_CHANGE_BARK_LEVEL", "critical").strip()
+    if change_level not in {"critical", "timeSensitive"}:
+        raise ValueError("CWAM_CHANGE_BARK_LEVEL 必须为 critical 或 timeSensitive")
     return Config(os.getenv("MYPLAN_URL", TARGET), mode == "true",
-                  os.getenv("CHROMIUM_EXECUTABLE_PATH") or None, url, key)
+                  os.getenv("CHROMIUM_EXECUTABLE_PATH") or None, url, key, change_level)
