@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .vw-shell { max-width: 780px; padding-top: 1.5rem; }
+    .cfg-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.75rem; align-items: end; }
+    @media (max-width: 640px) { .cfg-grid { grid-template-columns: 1fr; } }
+    .field label { display: block; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.3rem; font-weight: 500; }
+    .field input {
+      width: 100%;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.5rem 0.75rem;
+      color: var(--text-main);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .field input:focus { background: var(--bg-card); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 0.5px solid var(--separator);
+    }
+    .group-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin: 1.8rem 0 0.5rem;
+    }
+    .group-head .group-title { margin: 0; }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell vw-shell">
+    <h1 class="large-title">__SERVICE_NAME__</h1>
+    <p class="group-footnote" style="margin-top:-0.5rem;margin-bottom:1.1rem;">
+      基于 Rust Vaultwarden（SQLite，约 30~50 MB 内存，原生支持 Bitwarden 插件与 iOS 自动填充）· 不自研加密算法
+    </p>
+
+    <section class="card">
+      <div class="cfg-grid">
+        <div class="field">
+          <label for="vw-local">Vaultwarden 回环地址</label>
+          <input type="url" id="vw-local" placeholder="http://localhost:8222" />
+        </div>
+        <div class="field">
+          <label for="vw-public">Cloudflare Tunnel + Access 公网地址</label>
+          <input type="url" id="vw-public" placeholder="https://vault.example.com" />
+        </div>
+        <button type="button" class="btn btn-outline" id="btn-save-cfg" onclick="saveConfig()">保存并检测</button>
+      </div>
+      <div class="status-bar">
+        <span class="status-tag status-tag-offline" id="vw-status">检测中…</span>
+        <a id="vw-open" class="btn btn-accent hidden" target="_blank" rel="noopener">打开 Vaultwarden</a>
+      </div>
+    </section>
+
+    <h2 class="group-title">必做安全加固清单</h2>
+    <div class="list-group">
+      <div class="list-row">
+        <div>
+          <div>关闭公开注册</div>
+          <div class="secondary"><code>SIGNUPS_ALLOWED=false</code></div>
+        </div>
+        <label class="switch"><input type="checkbox" id="h-signups" onchange="saveHardening()" /><span></span></label>
+      </div>
+      <div class="list-row">
+        <div>
+          <div>开启二步验证 (2FA / Passkey)</div>
+          <div class="secondary">主账号绑定 TOTP 或硬件密钥</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="h-2fa" onchange="saveHardening()" /><span></span></label>
+      </div>
+      <div class="list-row">
+        <div>
+          <div>叠加 Cloudflare Access 邮箱门禁</div>
+          <div class="secondary">15+ 核心网络强制二次入口校验</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="h-cf" onchange="saveHardening()" /><span></span></label>
+      </div>
+      <div class="list-row">
+        <div>
+          <div>SQLite 加密异地定时备份</div>
+          <div class="secondary"><code>backup_vaultwarden.sh</code>（sqlite3 .backup + age + rclone）</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="h-backup" onchange="saveHardening()" /><span></span></label>
+      </div>
+    </div>
+
+    <div class="group-head">
+      <h2 class="group-title">加密备份记录</h2>
+      <button type="button" class="btn btn-outline" id="btn-run-backup" onclick="runBackup()">立即执行备份</button>
+    </div>
+    <div class="list-group" id="backup-list"></div>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2500);
+    }
+
+    async function loadState() {
+      const res = await fetch("/api/vault/state");
+      const data = await res.json();
+      document.getElementById("vw-local").value = data.config.local_url || "";
+      document.getElementById("vw-public").value = data.config.public_url || "";
+
+      const h = data.hardening || {};
+      document.getElementById("h-signups").checked = Boolean(h.signups_disabled);
+      document.getElementById("h-2fa").checked = Boolean(h.twofa_enabled);
+      document.getElementById("h-cf").checked = Boolean(h.cf_access_enabled);
+      document.getElementById("h-backup").checked = Boolean(h.offsite_backup_cron);
+
+      const st = document.getElementById("vw-status");
+      const openBtn = document.getElementById("vw-open");
+      if (data.health.online) {
+        st.className = "status-tag status-tag-active";
+        st.textContent = "Vaultwarden 运行中";
+        openBtn.href = data.config.public_url || data.config.local_url;
+        openBtn.classList.remove("hidden");
+      } else {
+        st.className = "status-tag status-tag-offline";
+        st.textContent = "Vaultwarden 未启动（可使用目录内 docker-compose.yml 拉起）";
+        openBtn.classList.add("hidden");
+      }
+
+      const bl = document.getElementById("backup-list");
+      const list = data.backups || [];
+      bl.innerHTML = list.length
+        ? list.map((b) => `
+          <div class="list-row">
+            <span>${esc(b.message)}</span>
+            <span class="secondary">${new Date(b.at).toLocaleString("zh-CN")} · ${b.ok ? "成功" : "失败"}</span>
+          </div>
+        `).join("")
+        : '<div class="list-row list-empty">暂无备份执行记录</div>';
+    }
+
+    async function saveConfig() {
+      const res = await fetch("/api/vault/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          local_url: document.getElementById("vw-local").value.trim(),
+          public_url: document.getElementById("vw-public").value.trim(),
+        }),
+      });
+      toast(res.ok ? "配置已保存" : "仅管理员可修改");
+      loadState();
+    }
+
+    async function saveHardening() {
+      await fetch("/api/vault/hardening", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          signups_disabled: document.getElementById("h-signups").checked,
+          twofa_enabled: document.getElementById("h-2fa").checked,
+          cf_access_enabled: document.getElementById("h-cf").checked,
+          offsite_backup_cron: document.getElementById("h-backup").checked,
+        }),
+      });
+      toast("加固状态已更新");
+    }
+
+    async function runBackup() {
+      const btn = document.getElementById("btn-run-backup");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/vault/backup", { method: "POST" });
+        const d = await res.json();
+        toast(d.message || "执行完成");
+        loadState();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    loadState();
+  </script>
+</body>
+</html>

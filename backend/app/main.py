@@ -14,6 +14,7 @@ from .apps import (
     mac_video_transcode,
     music_stream,
     smart_home_hub,
+    vaultwarden,
 )
 from .config import FRONTEND_DIR
 from .database import Base, engine, ensure_schema_migrations
@@ -50,6 +51,7 @@ app.include_router(music_stream.router)
 app.include_router(immich_photos.router)
 app.include_router(mac_video_transcode.router)
 app.include_router(gitea_git.router)
+app.include_router(vaultwarden.router)
 
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
