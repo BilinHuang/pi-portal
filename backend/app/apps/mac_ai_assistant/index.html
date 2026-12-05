@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .ollama-shell { max-width: 920px; padding-top: 1.5rem; }
+    .cfg-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 0.6fr auto;
+      gap: 0.75rem;
+      align-items: end;
+    }
+    @media (max-width: 720px) { .cfg-grid { grid-template-columns: 1fr; } }
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 0.3rem;
+    }
+    .field input, .field select, .chat-input {
+      width: 100%;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.52rem 0.75rem;
+      color: var(--text-main);
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .field input:focus, .field select:focus, .chat-input:focus {
+      background: var(--bg-card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .node-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 0.5px solid var(--separator);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .section-gap { margin-top: 1rem; }
+    .chat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      max-height: 460px;
+      overflow-y: auto;
+      margin-bottom: 1rem;
+    }
+    .chat-empty {
+      background: var(--bg-inset);
+      border-radius: 12px;
+      padding: 2rem 1rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+    }
+    .msg { border-radius: 14px; padding: 0.85rem 1rem; font-size: 0.92rem; line-height: 1.65; }
+    .msg-user { background: var(--accent-soft); }
+    .msg-assistant { background: var(--bg-inset); }
+    .msg-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 0.3rem;
+    }
+    .msg-body { white-space: pre-wrap; word-break: break-word; }
+    .chat-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      margin-top: 0.75rem;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell ollama-shell">
+    <h1 class="large-title">__SERVICE_NAME__</h1>
+
+    <section class="card">
+      <div class="cfg-grid">
+        <div class="field">
+          <label for="ollama-url">Mac Ollama 节点地址</label>
+          <input type="url" id="ollama-url" placeholder="http://mac.local:11434" />
+        </div>
+        <div class="field">
+          <label for="model-input">模型名称</label>
+          <input list="model-list" id="model-input" placeholder="qwen2.5:14b" />
+          <datalist id="model-list"></datalist>
+        </div>
+        <div class="field">
+          <label for="temp-input">温度</label>
+          <input type="number" id="temp-input" value="0.7" min="0" max="2" step="0.1" />
+        </div>
+        <button type="button" class="btn btn-outline" id="btn-save-cfg">保存并检测</button>
+      </div>
+      <div class="node-bar">
+        <span class="status-tag status-tag-offline" id="node-status">正在检测节点…</span>
+        <span id="model-count">已发现 0 个本地模型</span>
+      </div>
+    </section>
+
+    <section class="card section-gap">
+      <div class="field">
+        <label for="sys-prompt">系统提示词</label>
+        <textarea id="sys-prompt" class="chat-input" rows="2" placeholder="可选系统指令…"></textarea>
+      </div>
+    </section>
+
+    <section class="card section-gap">
+      <div class="chat-list" id="chat-list">
+        <div class="chat-empty">连接 Mac 节点的 Ollama 服务后即可开始本地推理对话。</div>
+      </div>
+      <textarea id="user-input" class="chat-input" rows="3" placeholder="输入问题（Cmd/Ctrl + Enter 发送）…"></textarea>
+      <div class="chat-foot">
+        <button type="button" class="btn btn-plain" id="btn-clear">清空对话</button>
+        <button type="button" class="btn btn-accent" id="btn-send">发送</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    let messages = [];
+    let busy = false;
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => el.classList.add("hidden"), 2500);
+    }
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderMessages() {
+      const list = document.getElementById("chat-list");
+      if (!messages.length) {
+        list.innerHTML = '<div class="chat-empty">连接 Mac 节点的 Ollama 服务后即可开始本地推理对话。</div>';
+        return;
+      }
+      list.innerHTML = messages.map((m, i) => `
+        <div class="msg msg-${m.role}">
+          <div class="msg-head">
+            <span>${m.role === "user" ? "你" : "Ollama"}</span>
+            <button type="button" class="btn-action" onclick="copyMsg(${i})">复制</button>
+          </div>
+          <div class="msg-body">${esc(m.content)}</div>
+        </div>
+      `).join("");
+      list.scrollTop = list.scrollHeight;
+    }
+
+    function copyMsg(idx) {
+      navigator.clipboard.writeText(messages[idx]?.content || "").then(() => toast("已复制"));
+    }
+
+    async function refreshStatus() {
+      const res = await fetch("/api/mac-ai/status");
+      const data = await res.json();
+      if (data.config) {
+        document.getElementById("ollama-url").value = data.config.ollama_url || "";
+        if (!document.getElementById("model-input").value) {
+          document.getElementById("model-input").value = data.config.default_model || "";
+        }
+        if (!document.getElementById("sys-prompt").value) {
+          document.getElementById("sys-prompt").value = data.config.system_prompt || "";
+        }
+      }
+      const badge = document.getElementById("node-status");
+      const count = document.getElementById("model-count");
+      const dl = document.getElementById("model-list");
+      if (data.online) {
+        badge.className = "status-tag status-tag-active";
+        badge.textContent = "节点在线";
+        count.textContent = `已发现 ${data.models.length} 个本地模型`;
+        dl.innerHTML = data.models.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.size_gb} GB)</option>`).join("");
+        if (data.models.length && !document.getElementById("model-input").value) {
+          document.getElementById("model-input").value = data.models[0].name;
+        }
+      } else {
+        badge.className = "status-tag status-tag-offline";
+        badge.textContent = "节点离线";
+        count.textContent = data.error ? `连接失败: ${data.error}` : "请检查 Mac Ollama 是否运行";
+      }
+    }
+
+    document.getElementById("btn-save-cfg").addEventListener("click", async () => {
+      await fetch("/api/mac-ai/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ollama_url: document.getElementById("ollama-url").value.trim(),
+          default_model: document.getElementById("model-input").value.trim(),
+          system_prompt: document.getElementById("sys-prompt").value,
+        }),
+      });
+      toast("配置已保存");
+      refreshStatus();
+    });
+
+    async function sendChat() {
+      if (busy) return;
+      const input = document.getElementById("user-input");
+      const text = input.value.trim();
+      if (!text) return;
+      messages.push({ role: "user", content: text });
+      input.value = "";
+      renderMessages();
+
+      busy = true;
+      const btn = document.getElementById("btn-send");
+      btn.disabled = true;
+      btn.textContent = "推理中…";
+      try {
+        const res = await fetch("/api/mac-ai/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: document.getElementById("model-input").value.trim(),
+            messages,
+            system_prompt: document.getElementById("sys-prompt").value,
+            temperature: parseFloat(document.getElementById("temp-input").value) || 0.7,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "推理失败");
+        messages.push({ role: "assistant", content: data.reply || "" });
+        renderMessages();
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        busy = false;
+        btn.disabled = false;
+        btn.textContent = "发送";
+      }
+    }
+
+    document.getElementById("btn-send").addEventListener("click", sendChat);
+    document.getElementById("btn-clear").addEventListener("click", () => {
+      messages = [];
+      renderMessages();
+    });
+    document.getElementById("user-input").addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        sendChat();
+      }
+    });
+
+    refreshStatus();
+  </script>
+</body>
+</html>

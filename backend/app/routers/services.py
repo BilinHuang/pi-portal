@@ -969,6 +969,9 @@ def builtin_mini_app(
     if slug == "novel-reader":
         from .reader import render_novel_reader_app
         return render_novel_reader_app(service, identity)
+    if slug == "mac-ai-assistant":
+        from ..apps.mac_ai_assistant import render_page
+        return render_page(service, identity)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">
