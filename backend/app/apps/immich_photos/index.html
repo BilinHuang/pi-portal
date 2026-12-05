@@ -28,9 +28,9 @@
       background: var(--fill-soft);
       border: 1px solid transparent;
       border-radius: var(--radius-ctl);
-      padding: 0.44rem 0.75rem;
+      padding: 0.45rem 0.75rem;
       color: var(--text-main);
-      font-size: 0.84rem;
+      font-size: 0.85rem;
       outline: none;
     }
     .upload-card input:focus, .filter-row select:focus, .filter-row input:focus {
@@ -46,6 +46,7 @@
       gap: 0.6rem;
       margin-bottom: 1rem;
     }
+    .search-wide { min-width: 260px; flex: 1; max-width: 420px; }
     .date-group-title {
       font-size: 1rem;
       font-weight: 600;
@@ -53,10 +54,7 @@
       margin: 1.4rem 0 0.6rem;
       font-variant-numeric: tabular-nums;
     }
-    .masonry {
-      column-count: 4;
-      column-gap: 0.75rem;
-    }
+    .masonry { column-count: 4; column-gap: 0.75rem; }
     @media (max-width: 900px) { .masonry { column-count: 3; } }
     @media (max-width: 600px) { .masonry { column-count: 2; } }
     .photo-tile {
@@ -75,15 +73,10 @@
       transition: transform 0.2s ease;
     }
     .photo-tile:hover { transform: scale(1.015); }
-    .photo-tile img {
-      display: block;
-      width: 100%;
-      height: auto;
-      background: var(--bg-inset);
-    }
+    .photo-tile img { display: block; width: 100%; height: auto; background: var(--bg-inset); }
     .photo-cap {
       padding: 0.45rem 0.65rem;
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       color: var(--text-muted);
       display: flex;
       justify-content: space-between;
@@ -92,20 +85,28 @@
     .photo-cap span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lightbox-img {
       width: 100%;
-      max-height: 68vh;
+      max-height: 62vh;
       object-fit: contain;
       border-radius: 12px;
       background: var(--bg-inset);
       margin-bottom: 0.85rem;
     }
-    .lightbox-meta {
+    .lb-details {
+      background: var(--bg-inset);
+      border-radius: 12px;
+      padding: 0.75rem 0.9rem;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      display: grid;
+      gap: 0.35rem;
+      margin-bottom: 0.85rem;
+    }
+    .lb-actions {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 0.5rem;
-      font-size: 0.82rem;
-      color: var(--text-muted);
     }
   </style>
 </head>
@@ -116,15 +117,18 @@
     <div class="photo-head">
       <div>
         <h1 class="large-title">__SERVICE_NAME__</h1>
-        <p class="photo-sub" id="dir-meta">低内存目录直扫 · EXIF 时间线</p>
+        <p class="photo-sub" id="dir-meta">SQLite WAL + FTS5 热索引 · 原文件零改写直出</p>
       </div>
-      <span class="circle-badge" id="photo-total">0 张照片</span>
+      <div class="row-actions">
+        <button type="button" class="btn btn-outline" onclick="rescanDir()">重新扫描</button>
+        <span class="circle-badge" id="photo-total">0 张</span>
+      </div>
     </div>
 
     <section class="card upload-card">
-      <input type="file" id="file-picker" accept="image/*" multiple class="hidden" />
-      <button type="button" class="btn btn-accent" onclick="document.getElementById('file-picker').click()">批量上传</button>
-      <input type="text" id="upload-album" value="默认" placeholder="目标相册目录" />
+      <input type="file" id="file-picker" accept="image/*,.heic,.dng,video/quicktime" multiple class="hidden" />
+      <button type="button" class="btn btn-accent" onclick="document.getElementById('file-picker').click()">批量上传原图</button>
+      <input type="text" id="upload-album" value="默认" placeholder="目标相册" />
       <span class="secondary" id="upload-status"></span>
     </section>
 
@@ -133,7 +137,7 @@
         <select id="f-album" onchange="loadPhotos()"><option value="all">全部相册</option></select>
         <select id="f-month" onchange="loadPhotos()"><option value="all">全部月份</option></select>
       </div>
-      <input type="search" id="f-search" placeholder="搜索文件名或日期" oninput="loadPhotos()" />
+      <input type="search" id="f-search" class="search-wide" placeholder="全文检索：日期 / 地点 / AI 标签 / OCR 文字…" oninput="loadPhotos()" />
     </div>
 
     <div id="timeline-root"></div>
@@ -142,16 +146,18 @@
   <div class="modal-backdrop hidden" id="lightbox" onclick="if(event.target===this) closeLightbox()">
     <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h3 id="lb-title">照片预览</h3>
+        <h3 id="lb-title">照片详情</h3>
         <button type="button" class="modal-close" aria-label="关闭" onclick="closeLightbox()">✕</button>
       </div>
       <img id="lb-img" class="lightbox-img" alt="" />
-      <div class="lightbox-meta">
-        <span id="lb-info"></span>
+      <div class="lb-details" id="lb-details"></div>
+      <div class="lb-actions">
         <div class="row-actions">
-          <a id="lb-download" class="btn-action" download>下载原图</a>
-          <button type="button" class="btn-action destructive" id="lb-delete">删除</button>
+          <button type="button" class="btn btn-outline" id="lb-view-orig">查看原图</button>
+          <button type="button" class="btn btn-accent" id="lb-download-orig">下载原文件（保留日期）</button>
+          <a class="btn btn-outline hidden" id="lb-download-live" download>原图 + 实况视频</a>
         </div>
+        <button type="button" class="btn-action destructive" id="lb-delete">删除</button>
       </div>
     </div>
   </div>
@@ -169,21 +175,20 @@
       t.textContent = msg;
       t.classList.remove("hidden");
       clearTimeout(window.__t);
-      window.__t = setTimeout(() => t.classList.add("hidden"), 2300);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2500);
     }
 
     async function loadPhotos() {
       const album = document.getElementById("f-album").value || "all";
       const month = document.getElementById("f-month").value || "all";
       const q = document.getElementById("f-search").value.trim();
-      const params = new URLSearchParams({ album, month, q });
-      const res = await fetch(`/api/photos?${params}`);
+      const res = await fetch(`/api/photos?${new URLSearchParams({ album, month, q })}`);
       const data = await res.json();
       items = data.items || [];
 
-      document.getElementById("photo-total").textContent = `${data.total || 0} 张照片`;
+      document.getElementById("photo-total").textContent = `${data.total || 0} 张`;
       document.getElementById("dir-meta").textContent =
-        `${data.webp_thumbs ? "WebP 缩略图已启用" : "原图直出模式"} · ${data.photos_dir}`;
+        `SQLite FTS5 · ${data.webp_thumbs ? "360px 彩色 WebP 缩略图" : "原图模式"} · ${data.photos_dir}`;
 
       const albSel = document.getElementById("f-album");
       const prevA = albSel.value;
@@ -199,7 +204,7 @@
 
       const root = document.getElementById("timeline-root");
       if (!items.length) {
-        root.innerHTML = '<div class="card text-muted" style="text-align:center;">暂无照片，可直接放入目录或点击「批量上传」。</div>';
+        root.innerHTML = '<div class="card text-muted" style="text-align:center;">暂无匹配照片，可批量上传或通过 Mac 节点增量同步。</div>';
         return;
       }
 
@@ -215,10 +220,10 @@
         <div class="masonry">
           ${list.map((it) => `
             <button type="button" class="photo-tile" onclick="openLightbox(${it._idx})">
-              <img src="/api/photos/thumb?path=${encodeURIComponent(it.rel_path)}" loading="lazy" alt="${esc(it.name)}" />
+              <img src="/api/photos/${encodeURIComponent(it.photo_id)}/thumb" loading="lazy" alt="${esc(it.filename)}" />
               <div class="photo-cap">
-                <span>${esc(it.name)}</span>
-                <span>${esc(it.album)}</span>
+                <span>${esc(it.ai_caption || it.filename)}</span>
+                <span>${it.has_live_photo ? "实况 · " : ""}${esc(it.album)}</span>
               </div>
             </button>
           `).join("")}
@@ -226,26 +231,84 @@
       `).join("");
     }
 
+    async function downloadPreservingDate(it) {
+      if (!it.orig_available) {
+        toast(`原图位于节点 ${it.storage_node}，当前离线`);
+        return;
+      }
+      const url = `/api/photos/${encodeURIComponent(it.photo_id)}/original?download=1`;
+      try {
+        // Prefer Web Share API on iOS Safari so "Save Image" keeps native HEIC/JPG & EXIF date
+        if (navigator.canShare) {
+          toast("正在拉取原文件…");
+          const res = await fetch(url);
+          if (!res.ok) throw new Error("原文件拉取失败");
+          const blob = await res.blob();
+          const file = new File([blob], it.filename, { type: blob.type || "application/octet-stream" });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: it.filename });
+            return;
+          }
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = it.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
     function openLightbox(idx) {
       const it = items[idx];
       if (!it) return;
-      const url = `/api/photos/file?path=${encodeURIComponent(it.rel_path)}`;
-      document.getElementById("lb-title").textContent = it.name;
-      document.getElementById("lb-img").src = url;
-      document.getElementById("lb-download").href = url;
-      document.getElementById("lb-download").download = it.name;
-      document.getElementById("lb-info").textContent = `${it.album} · ${it.taken_date} · ${it.size_kb} KB`;
+      const pid = encodeURIComponent(it.photo_id);
+      document.getElementById("lb-title").textContent = it.filename;
+      document.getElementById("lb-img").src = `/api/photos/${pid}/preview`;
+
+      const lines = [
+        `<div><strong>拍摄时间：</strong>${esc(it.taken_at || "未知")} · <strong>相册：</strong>${esc(it.album)} · <strong>大小：</strong>${it.size_kb} KB</div>`,
+        `<div><strong>存储节点：</strong>${esc(it.storage_node)}（${it.orig_available ? "原图在线" : "原图节点离线，仅缩略图可用"}）${it.camera_model ? ` · <strong>设备：</strong>${esc(it.camera_model)}` : ""}${it.gps ? ` · <strong>位置：</strong>${esc(it.gps)}` : ""}</div>`,
+      ];
+      if (it.ai_caption || it.ai_tags) {
+        lines.push(`<div><strong>AI 描述/标签：</strong>${esc(it.ai_caption)} ${esc(it.ai_tags)}</div>`);
+      }
+      if (it.ocr_text) {
+        lines.push(`<div><strong>OCR 识别文字：</strong>${esc(it.ocr_text)}</div>`);
+      }
+      document.getElementById("lb-details").innerHTML = lines.join("");
+
+      document.getElementById("lb-view-orig").onclick = () => {
+        if (!it.orig_available) return toast(`原图所在节点 (${it.storage_node}) 当前离线`);
+        document.getElementById("lb-img").src = `/api/photos/${pid}/original?download=0`;
+        toast("正在加载原始分辨率文件…");
+      };
+      document.getElementById("lb-download-orig").onclick = () => downloadPreservingDate(it);
+
+      const liveBtn = document.getElementById("lb-download-live");
+      liveBtn.classList.toggle("hidden", !it.has_live_photo);
+      liveBtn.href = `/api/photos/${pid}/bundle`;
+
       document.getElementById("lb-delete").onclick = async () => {
-        if (!confirm("确定删除这张照片吗？")) return;
-        await fetch(`/api/photos/file?path=${encodeURIComponent(it.rel_path)}`, { method: "DELETE" });
+        if (!confirm("确定删除该照片记录及本地文件吗？")) return;
+        await fetch(`/api/photos/${pid}`, { method: "DELETE" });
         closeLightbox();
-        toast("照片已删除");
+        toast("已删除");
         loadPhotos();
       };
       document.getElementById("lightbox").classList.remove("hidden");
     }
 
     function closeLightbox() { document.getElementById("lightbox").classList.add("hidden"); }
+
+    async function rescanDir() {
+      const res = await fetch("/api/photos/scan", { method: "POST" });
+      const d = await res.json();
+      toast(`扫描完成，新增 ${d.added || 0} 张`);
+      loadPhotos();
+    }
 
     document.getElementById("file-picker").addEventListener("change", async (e) => {
       const files = Array.from(e.target.files || []);
@@ -264,7 +327,7 @@
       }
       status.textContent = "";
       e.target.value = "";
-      toast(`已上传 ${ok} 张照片`);
+      toast(`已上传 ${ok} 个原始文件`);
       loadPhotos();
     });
 
