@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import FRONTEND_DIR
 from .database import Base, engine, ensure_schema_migrations
-from .routers import admin, ai, auth, notes, notify, reader, relay, services, speedtest, studio, widgets
+from .routers import admin, ai, auth, cwam, notes, notify, reader, relay, services, speedtest, studio, widgets
 
 # Create tables and apply schema migrations automatically on startup
 Base.metadata.create_all(bind=engine)
@@ -22,6 +22,7 @@ app = FastAPI(
     openapi_url=None,
 )
 
+app.include_router(cwam.router)
 app.include_router(auth.router)
 app.include_router(services.router)
 app.include_router(speedtest.router)

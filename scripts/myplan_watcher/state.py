@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
+from cadence import term_at
 from extractor import normalized
 
 SYDNEY = ZoneInfo("Australia/Sydney")
@@ -41,6 +42,7 @@ class State:
     last_success_at: str | None = None
     auth_status: str = "ok"
     consecutive_failures: int = 0
+    history: list = field(default_factory=list)
     pending: list = field(default_factory=list)
     cooldowns: dict = field(default_factory=dict)
 
@@ -87,6 +89,9 @@ class State:
         stamp = now.isoformat(timespec="seconds")
         value = reading.value
         old = self.last_c_gpa
+        if not self.history and old is not None and self.last_success_at:
+            self.history.append({"at": self.last_success_at, "value": old})
+        self.history.append({"at": stamp, "value": value, "term": term_at(now)})
         # Replace an unsent heartbeat (including the older daily format) with the latest.
         self.pending = [item for item in self.pending if not item.get("heartbeat")
                         and item["event"].get("bark_id") != "myplan-heartbeat"]

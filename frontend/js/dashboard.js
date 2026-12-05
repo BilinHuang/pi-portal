@@ -15,7 +15,9 @@ const Dashboard = {
   async refreshAll() {
     await this.loadIdentity();
     const tasks = [this.loadServices()];
+    document.getElementById("cwam-panel").classList.toggle("hidden", !this.isAdmin);
     if (this.isAdmin) {
+      tasks.push(loadCwam());
       tasks.push(this.loadAdminSwitchPanel());
     }
     await Promise.all(tasks);
