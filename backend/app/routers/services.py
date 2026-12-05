@@ -572,79 +572,81 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
 
 def _render_speedtest_app(service: Service, identity: CurrentIdentity) -> str:
     """Render the dedicated Server Time, Latency & Speedtest web app."""
-    visitor = (
-        identity.user.username if identity.user else "访客"
-    )
+    visitor = identity.user.username if identity.user else "访客"
     return f"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="auto">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
   <style>
-    .st-wrap {{
-      max-width: 820px;
-      width: 100%;
-      margin: 2rem auto;
-      padding: 0 1.25rem;
+    .st-subtitle {{
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      margin: -0.65rem 0 1.25rem;
     }}
     .st-grid {{
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      grid-template-columns: repeat(2, 1fr);
       gap: 0.9rem;
-      margin: 1.25rem 0;
+      margin: 1rem 0;
+    }}
+    @media (max-width: 520px) {{
+      .st-grid {{ grid-template-columns: 1fr; }}
     }}
     .st-metric {{
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 1rem 1.1rem;
+      background: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 1.1rem 1.25rem;
     }}
     .st-metric-label {{
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      margin-bottom: 0.35rem;
-    }}
-    .st-metric-val {{
-      font-size: 1.55rem;
-      font-weight: 800;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: #f8fafc;
-    }}
-    .st-metric-unit {{
       font-size: 0.8rem;
       font-weight: 500;
-      color: #38bdf8;
+      color: var(--text-muted);
+      margin-bottom: 0.25rem;
+    }}
+    .st-metric-val {{
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-main);
+    }}
+    .st-metric-unit {{
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--text-muted);
       margin-left: 0.25rem;
     }}
     .st-metric-sub {{
-      font-size: 0.74rem;
-      color: var(--text-muted);
-      margin-top: 0.25rem;
-      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 0.78rem;
+      color: var(--text-faint);
+      margin-top: 0.2rem;
+      font-variant-numeric: tabular-nums;
     }}
-    .st-controls {{
+    .st-samples {{
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-      margin-top: 1.25rem;
-      padding-top: 1.1rem;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      align-items: flex-end;
+      gap: 4px;
+      height: 60px;
+      padding: 10px;
+      background: var(--bg-inset);
+      border-radius: 12px;
+      margin-top: 0.65rem;
     }}
-    .st-select {{
-      background: #0f172a;
-      color: #f1f5f9;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 8px;
-      padding: 0.48rem 0.75rem;
-      font-size: 0.84rem;
+    .st-bar {{
+      flex: 1;
+      background: var(--accent);
+      opacity: 0.8;
+      border-radius: 4px 4px 1px 1px;
+      min-height: 4px;
+      transition: height 0.18s ease;
     }}
     .st-progress-track {{
-      height: 8px;
-      background: rgba(255, 255, 255, 0.06);
+      height: 4px;
+      background: var(--fill-soft);
       border-radius: 999px;
       overflow: hidden;
       margin: 1rem 0 0.5rem;
@@ -652,101 +654,105 @@ def _render_speedtest_app(service: Service, identity: CurrentIdentity) -> str:
     .st-progress-bar {{
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #38bdf8, #10b981);
+      background: var(--accent);
+      border-radius: 999px;
       transition: width 0.2s ease;
     }}
-    .st-samples {{
-      display: flex;
-      align-items: flex-end;
-      gap: 4px;
-      height: 54px;
-      padding: 8px 10px;
-      background: rgba(0, 0, 0, 0.28);
-      border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      margin-top: 0.75rem;
-    }}
-    .st-bar {{
-      flex: 1;
-      background: rgba(56, 189, 248, 0.65);
-      border-radius: 3px 3px 0 0;
-      min-height: 4px;
-      transition: height 0.15s ease;
-    }}
     .st-status-line {{
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       color: var(--text-muted);
       display: flex;
       justify-content: space-between;
-      margin-top: 0.35rem;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      font-variant-numeric: tabular-nums;
+    }}
+    .st-controls {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 1.15rem;
+      padding-top: 1rem;
+      border-top: 0.5px solid var(--separator);
+    }}
+    .st-size-wrap {{
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }}
+    .st-btn-row {{
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
     }}
   </style>
 </head>
 <body>
-  <div class="st-wrap">
-    <div class="subapp-header">
-      <a href="/" class="btn btn-ghost">← 返回</a>
-      <span class="status-tag status-tag-active">连接测速</span>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell narrow">
+    <h1 class="large-title">{service.name}</h1>
+    <p class="st-subtitle">测试当前设备到服务器的时钟偏差、往返延迟与上下行速率</p>
+
+    <div class="list-group">
+      <div class="list-row">
+        <span>服务器时间</span>
+        <code id="srv-time-str">--:--:--.---</code>
+      </div>
+      <div class="list-row">
+        <span>本机时间</span>
+        <code id="loc-time-str">--:--:--.---</code>
+      </div>
+      <div class="list-row">
+        <span>时钟偏差</span>
+        <code id="clock-offset-str">测量中…</code>
+      </div>
     </div>
 
-    <div class="subapp-card">
-      <div style="display:flex;align-items:center;gap:0.85rem;margin-bottom:0.4rem;">
-        <div class="subapp-icon" style="margin:0;">{service.icon}</div>
+    <div class="st-grid">
+      <div class="st-metric">
+        <div class="st-metric-label">往返延迟 (Ping)</div>
         <div>
-          <h1 style="font-size:1.35rem;">{service.name}</h1>
-          <p class="subapp-desc" style="margin:0.15rem 0 0;">
-            测试当前设备到服务器的时钟偏差、往返延迟与上下行速率。
-          </p>
+          <span class="st-metric-val" id="val-ping">--</span>
+          <span class="st-metric-unit">ms</span>
         </div>
+        <div class="st-metric-sub" id="sub-ping">Min -- / Max -- ms</div>
       </div>
 
-      <div class="subapp-status-box" style="margin-top:1.1rem;">
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
-          <span><strong>服务器时间:</strong> <code id="srv-time-str">--:--:--.---</code></span>
-          <span><strong>本机时间:</strong> <code id="loc-time-str">--:--:--.---</code></span>
-          <span><strong>时钟偏差:</strong> <code id="clock-offset-str">测量中...</code></span>
+      <div class="st-metric">
+        <div class="st-metric-label">网络抖动 (Jitter)</div>
+        <div>
+          <span class="st-metric-val" id="val-jitter">--</span>
+          <span class="st-metric-unit">ms</span>
         </div>
+        <div class="st-metric-sub" id="sub-jitter">采样波动</div>
       </div>
 
-      <div class="st-grid">
-        <div class="st-metric">
-          <div class="st-metric-label">往返延迟 (Ping)</div>
-          <div>
-            <span class="st-metric-val" id="val-ping">--</span>
-            <span class="st-metric-unit">ms</span>
-          </div>
-          <div class="st-metric-sub" id="sub-ping">Min -- / Max -- ms</div>
+      <div class="st-metric">
+        <div class="st-metric-label">下行速度 (Download)</div>
+        <div>
+          <span class="st-metric-val" id="val-dl">--</span>
+          <span class="st-metric-unit">Mbps</span>
         </div>
-
-        <div class="st-metric">
-          <div class="st-metric-label">网络抖动 (Jitter)</div>
-          <div>
-            <span class="st-metric-val" id="val-jitter">--</span>
-            <span class="st-metric-unit">ms</span>
-          </div>
-          <div class="st-metric-sub" id="sub-jitter">采样波动</div>
-        </div>
-
-        <div class="st-metric">
-          <div class="st-metric-label">下行速度 (Download)</div>
-          <div>
-            <span class="st-metric-val" id="val-dl">--</span>
-            <span class="st-metric-unit">Mbps</span>
-          </div>
-          <div class="st-metric-sub" id="sub-dl">-- MB/s</div>
-        </div>
-
-        <div class="st-metric">
-          <div class="st-metric-label">上行速度 (Upload)</div>
-          <div>
-            <span class="st-metric-val" id="val-ul">--</span>
-            <span class="st-metric-unit">Mbps</span>
-          </div>
-          <div class="st-metric-sub" id="sub-ul">-- MB/s</div>
-        </div>
+        <div class="st-metric-sub" id="sub-dl">-- MB/s</div>
       </div>
 
-      <div style="font-size:0.76rem;color:var(--text-muted);">延迟采样波形 (12次)</div>
+      <div class="st-metric">
+        <div class="st-metric-label">上行速度 (Upload)</div>
+        <div>
+          <span class="st-metric-val" id="val-ul">--</span>
+          <span class="st-metric-unit">Mbps</span>
+        </div>
+        <div class="st-metric-sub" id="sub-ul">-- MB/s</div>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="eyebrow">延迟采样波形 (12次)</div>
       <div class="st-samples" id="ping-bars"></div>
 
       <div class="st-progress-track">
@@ -754,26 +760,26 @@ def _render_speedtest_app(service: Service, identity: CurrentIdentity) -> str:
       </div>
       <div class="st-status-line">
         <span id="st-stage-text">准备就绪</span>
-        <span>{visitor} ({identity.client_ip})</span>
+        <span>{visitor} · {identity.client_ip}</span>
       </div>
 
       <div class="st-controls">
-        <div style="display:flex;align-items:center;gap:0.5rem;">
-          <label for="st-size" style="font-size:0.82rem;color:var(--text-muted);">测速包大小:</label>
-          <select id="st-size" class="st-select">
+        <div class="st-size-wrap">
+          <label for="st-size">测速包大小</label>
+          <select id="st-size" class="admin-select-sm">
             <option value="2">2 MB</option>
             <option value="4" selected>4 MB</option>
             <option value="8">8 MB</option>
             <option value="16">16 MB</option>
           </select>
         </div>
-        <div style="display:flex;gap:0.6rem;">
+        <div class="st-btn-row">
           <button type="button" class="btn btn-outline" id="btn-ping-only">测延迟与时间</button>
           <button type="button" class="btn btn-accent" id="btn-full-test">开始测速</button>
         </div>
       </div>
-    </div>
-  </div>
+    </section>
+  </main>
 
   <script>
     const pingBarsEl = document.getElementById("ping-bars");
@@ -800,7 +806,7 @@ def _render_speedtest_app(service: Service, identity: CurrentIdentity) -> str:
       const offsets = [];
 
       for (let i = 0; i < samples; i++) {{
-        stageTextEl.textContent = `测延迟中 (${{i + 1}}/${{samples}})...`;
+        stageTextEl.textContent = `测延迟中 (${{i + 1}}/${{samples}})…`;
         progressEl.style.width = `${{Math.round(((i + 1) / samples) * 35)}}%`;
 
         const t0 = performance.now();
@@ -851,7 +857,7 @@ def _render_speedtest_app(service: Service, identity: CurrentIdentity) -> str:
     }}
 
     async function runDownloadPhase(sizeMb) {{
-      stageTextEl.textContent = `测试下行带宽 (${{sizeMb}} MB)...`;
+      stageTextEl.textContent = `测试下行带宽 (${{sizeMb}} MB)…`;
       progressEl.style.width = "50%";
 
       const t0 = performance.now();
@@ -876,7 +882,7 @@ def _render_speedtest_app(service: Service, identity: CurrentIdentity) -> str:
     }}
 
     async function runUploadPhase(sizeMb) {{
-      stageTextEl.textContent = `测试上行带宽 (${{sizeMb}} MB)...`;
+      stageTextEl.textContent = `测试上行带宽 (${{sizeMb}} MB)…`;
       progressEl.style.width = "75%";
 
       const totalBytes = sizeMb * 1024 * 1024;
