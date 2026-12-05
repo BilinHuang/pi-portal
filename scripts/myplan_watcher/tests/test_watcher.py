@@ -77,6 +77,14 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
             await capture.observe(Page([], "https://adfs.unsw.edu.au/login"), CONFIG.url, False, None)
         self.assertIsNone(capture.sso_host("https://sso.unsw.edu.au.example.org/"))
 
+    async def test_audit_document_access_denied_is_reported_without_timeout(self):
+        for status in (401, 403):
+            page = Page([])
+            page.goto = AsyncMock(return_value=SimpleNamespace(status=status))
+            with self.assertRaisesRegex(capture.AuthExpired, f"审计页面 HTTP {status}"):
+                await capture.observe(page, CONFIG.url, False, None)
+            self.assertFalse(page.listeners)
+
     async def test_manual_waits_through_login_and_invalid_replies(self):
         report = Mock()
         page = Page([reply({}, 401), reply({}), reply({"c_gpa": "4.0"})])
@@ -120,8 +128,8 @@ class StateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("+0.10", change["body"])
         self.assertIn(START.isoformat(), change["body"])
         self.assertEqual(change["dedup_key"], "myplan-cwam-3.95")
-        self.assertEqual((change["bark_level"], change["bark_url"], change["bark_is_archive"]),
-                         ("critical", CONFIG.url, True))
+        self.assertEqual((change["bark_level"], change["bark_is_archive"]), ("critical", True))
+        self.assertNotIn("bark_url", change)
         self.assertNotIn("bark_id", change)
         self.assertEqual((expired["dedup_key"], expired["cooldown_sec"], expired["bark_level"]),
                          ("myplan-auth-expired", 21600, "timeSensitive"))

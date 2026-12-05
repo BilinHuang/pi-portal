@@ -97,7 +97,7 @@ class State:
                 body += f" | 差值: {after - before:+f}"
             self.queue("critical", f"🚨 CWAM 更新: {old} → {value}", f"{body} | 悉尼 {stamp}",
                        now, key=f"myplan-cwam-{value}", bark_level=config.change_bark_level,
-                       bark_group="myplan-alert", bark_url=config.url, bark_is_archive=True)
+                       bark_group="myplan-alert", bark_is_archive=True)
         if self.auth_status == "expired":
             self.queue("info", "myPlan 登录已恢复", f"{stamp} 已重新读到 cwam={value}", now,
                        bark_level="passive", bark_group="myplan-alert")

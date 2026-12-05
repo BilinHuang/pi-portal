@@ -53,7 +53,12 @@ async def observe(page, url, manual, on_invalid):
     async def navigate_and_read():
         nonlocal last_issue
         try:
-            await page.goto(url, wait_until="commit", timeout=TIMEOUT * 1000)
+            navigation = await page.goto(url, wait_until="commit", timeout=TIMEOUT * 1000)
+            if navigation and navigation.status in (401, 403):
+                reason = f"审计页面 HTTP {navigation.status}，请在 VNC 中确认能打开审计页"
+                if not manual:
+                    raise AuthExpired(reason)
+                logging.warning("%s，等待人工登录或刷新", reason)
         except BrowserTimeout:
             if not manual:
                 raise
