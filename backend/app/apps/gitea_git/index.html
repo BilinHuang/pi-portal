@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .git-shell { max-width: 900px; padding-top: 1.5rem; }
+    .cfg-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.75rem; align-items: end; }
+    @media (max-width: 680px) { .cfg-grid { grid-template-columns: 1fr; } }
+    .field label { display: block; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.3rem; font-weight: 500; }
+    .field input {
+      width: 100%;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.5rem 0.75rem;
+      color: var(--text-main);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .field input:focus { background: var(--bg-card); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 0.5px solid var(--separator);
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+    .group-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin: 1.85rem 0 0.5rem;
+    }
+    .group-head .group-title { margin: 0; }
+    .row-main { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+    .row-sub { font-size: 0.78rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell git-shell">
+    <h1 class="large-title">__SERVICE_NAME__</h1>
+
+    <section class="card">
+      <div class="cfg-grid">
+        <div class="field">
+          <label for="forgejo-url">Forgejo / Gitea 内网地址</label>
+          <input type="url" id="forgejo-url" placeholder="http://localhost:3000" />
+        </div>
+        <div class="field">
+          <label for="public-url">Cloudflare Tunnel 公网入口（可选）</label>
+          <input type="url" id="public-url" placeholder="https://git.example.com" />
+        </div>
+        <button type="button" class="btn btn-outline" onclick="saveConfig()">保存并检测</button>
+      </div>
+      <div class="status-bar">
+        <span class="status-tag status-tag-offline" id="fg-status">检测中…</span>
+        <div class="row-actions">
+          <a id="fg-open" class="btn btn-accent hidden" target="_blank" rel="noopener">打开 Forgejo</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="group-head">
+      <h2 class="group-title">外部仓库 NVMe 只读镜像</h2>
+      <button type="button" class="btn btn-plain" onclick="openModal()">添加镜像</button>
+    </div>
+    <p class="group-footnote" id="mirrors-dir-note">使用 git clone --mirror 定时同步到 NVMe 盘</p>
+    <div class="list-group" id="mirror-list"></div>
+
+    <h2 class="group-title">本机 Portal 仓库最近提交</h2>
+    <div class="list-group" id="portal-commits"></div>
+  </main>
+
+  <div class="modal-backdrop hidden" id="modal-mirror">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>添加只读备份镜像</h3>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal()">✕</button>
+      </div>
+      <form id="form-mirror">
+        <div class="form-group">
+          <label for="m-name">仓库名称</label>
+          <input type="text" id="m-name" placeholder="例如：my-private-scripts" required />
+        </div>
+        <div class="form-group">
+          <label for="m-url">远程 Git 地址</label>
+          <input type="text" id="m-url" placeholder="https://github.com/user/repo.git" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal()">取消</button>
+          <button type="submit" class="btn btn-accent">添加</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function openModal() { document.getElementById("modal-mirror").classList.remove("hidden"); }
+    function closeModal() { document.getElementById("modal-mirror").classList.add("hidden"); }
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2400);
+    }
+
+    async function loadState() {
+      const res = await fetch("/api/git/state");
+      const data = await res.json();
+      document.getElementById("forgejo-url").value = data.config.forgejo_url || "";
+      document.getElementById("public-url").value = data.config.public_url || "";
+      document.getElementById("mirrors-dir-note").textContent = `镜像存储目录：${data.mirrors_dir}`;
+
+      const st = document.getElementById("fg-status");
+      const openBtn = document.getElementById("fg-open");
+      if (data.forgejo.online) {
+        st.className = "status-tag status-tag-active";
+        st.textContent = `Forgejo 在线 (${data.forgejo.version})`;
+        openBtn.href = data.config.public_url || data.config.forgejo_url;
+        openBtn.classList.remove("hidden");
+      } else {
+        st.className = "status-tag status-tag-offline";
+        st.textContent = "Forgejo 未启动（可运行 deploy_forgejo.sh 部署）";
+        openBtn.classList.add("hidden");
+      }
+
+      const ml = document.getElementById("mirror-list");
+      const mirrors = data.mirrors || [];
+      ml.innerHTML = mirrors.length
+        ? mirrors.map((m) => `
+          <div class="list-row">
+            <div class="row-main">
+              <strong>${esc(m.name)}</strong>
+              <span class="row-sub">${esc(m.remote_url)} · 状态：${esc(m.last_status)}</span>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn-action" onclick="syncMirror('${m.id}')">立即同步</button>
+              <button type="button" class="btn-action destructive" onclick="delMirror('${m.id}')">删除</button>
+            </div>
+          </div>
+        `).join("")
+        : '<div class="list-row list-empty">暂无镜像仓库</div>';
+
+      const pc = document.getElementById("portal-commits");
+      const commits = data.portal_repo?.commits || [];
+      pc.innerHTML = commits.length
+        ? commits.map((c) => `
+          <div class="list-row">
+            <span><code>${esc(c.sha)}</code> ${esc(c.subject)}</span>
+            <span class="secondary">${esc(c.ago)}</span>
+          </div>
+        `).join("")
+        : '<div class="list-row list-empty">未检测到本地提交记录</div>';
+    }
+
+    async function saveConfig() {
+      await fetch("/api/git/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          forgejo_url: document.getElementById("forgejo-url").value.trim(),
+          public_url: document.getElementById("public-url").value.trim(),
+        }),
+      });
+      toast("已保存");
+      loadState();
+    }
+
+    async function syncMirror(id) {
+      toast("正在拉取镜像…");
+      const res = await fetch(`/api/git/mirrors/${id}/sync`, { method: "POST" });
+      const d = await res.json();
+      toast(d.last_status === "ok" ? "镜像同步成功" : d.last_status);
+      loadState();
+    }
+
+    async function delMirror(id) {
+      await fetch(`/api/git/mirrors/${id}`, { method: "DELETE" });
+      loadState();
+    }
+
+    document.getElementById("form-mirror").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/git/mirrors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: document.getElementById("m-name").value,
+          remote_url: document.getElementById("m-url").value,
+        }),
+      });
+      if (!res.ok) return toast((await res.json()).detail || "添加失败");
+      e.target.reset();
+      closeModal();
+      loadState();
+    });
+
+    loadState();
+  </script>
+</body>
+</html>

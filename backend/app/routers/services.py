@@ -987,6 +987,9 @@ def builtin_mini_app(
     if slug == "mac-video-transcode":
         from ..apps.mac_video_transcode import render_page
         return render_page(service, identity)
+    if slug == "gitea-git":
+        from ..apps.gitea_git import render_page
+        return render_page(service, identity)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">

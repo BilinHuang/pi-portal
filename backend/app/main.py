@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .apps import (
     family_recipes,
+    gitea_git,
     immich_photos,
     mac_ai_assistant,
     mac_video_transcode,
@@ -48,6 +49,7 @@ app.include_router(family_recipes.router)
 app.include_router(music_stream.router)
 app.include_router(immich_photos.router)
 app.include_router(mac_video_transcode.router)
+app.include_router(gitea_git.router)
 
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
