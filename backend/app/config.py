@@ -4,10 +4,37 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+load_dotenv(BASE_DIR / "backend" / ".env", override=False)
 DATA_DIR = BASE_DIR / "data"
 DB_PATH = DATA_DIR / "dashboard.db"
 FRONTEND_DIR = BASE_DIR / "frontend"
+
+# Notification Hub. Process environment takes precedence over backend/.env.
+NOTIFY_API_KEY = os.getenv("NOTIFY_API_KEY", "").strip()
+NOTIFY_ROUTES = {
+    level: [name.strip() for name in os.getenv(variable, default).split(",") if name.strip()]
+    for level, variable, default in (
+        ("info", "NOTIFY_CHANNELS_INFO", "wxpusher"),
+        ("warning", "NOTIFY_CHANNELS_WARNING", "wxpusher"),
+        ("critical", "NOTIFY_CHANNELS_CRITICAL", "wxpusher,bark"),
+    )
+}
+WXPUSHER_APP_TOKEN = os.getenv("WXPUSHER_APP_TOKEN", "").strip()
+WXPUSHER_UID = os.getenv("WXPUSHER_UID", "").strip()
+WECOM_API_BASE_URL = os.getenv("WECOM_API_BASE_URL", "https://qyapi.weixin.qq.com").strip().rstrip("/")
+WECOM_CORP_ID = os.getenv("WECOM_CORP_ID", "").strip()
+WECOM_CORP_SECRET = os.getenv("WECOM_CORP_SECRET", "").strip()
+WECOM_AGENT_ID = os.getenv("WECOM_AGENT_ID", "").strip()
+WECOM_TO_USER = os.getenv("WECOM_TO_USER", "").strip()
+BARK_BASE_URL = os.getenv("BARK_BASE_URL", "https://api.day.app").strip().rstrip("/")
+BARK_DEVICE_KEY = os.getenv("BARK_DEVICE_KEY", "").strip()
+BARK_SOUND = os.getenv("BARK_SOUND", "").strip()
+BARK_GROUP = os.getenv("BARK_GROUP", "").strip()
+WIN_WX_RELAY_URL = os.getenv("WIN_WX_RELAY_URL", "").strip()
+WIN_WX_RELAY_TOKEN = os.getenv("WIN_WX_RELAY_TOKEN", "").strip()
 
 # Gemini API Keys directory (supports Gemini1.key, gemini2.key, *.key)
 KEYS_DIR = Path(os.getenv("PORTAL_KEYS_DIR", str(BASE_DIR / "keys")))

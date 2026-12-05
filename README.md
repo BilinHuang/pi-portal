@@ -134,6 +134,45 @@ AIzaSyYourActualGeminiApiKeyStringHere
 
 ---
 
+## Notification Hub 推送中枢
+
+在仓库根目录运行 `cp -n backend/.env.example backend/.env`，填写 `NOTIFY_API_KEY` 和至少一个通道的凭据。可用 `openssl rand -hex 32` 生成中枢密钥。开发服务和树莓派服务都会在后端启动时读取该文件，进程环境变量优先。Git 同步代码后，树莓派上的 `backend/.env` 需在本机填写。安装更新后的 `backend/requirements.txt` 并重启后端即可自动建表。
+
+| 级别 | 默认通道 | 环境变量 |
+| --- | --- | --- |
+| `info` | WxPusher | `NOTIFY_CHANNELS_INFO` |
+| `warning` | WxPusher | `NOTIFY_CHANNELS_WARNING` |
+| `critical` | WxPusher、Bark（时效性通知） | `NOTIFY_CHANNELS_CRITICAL` |
+
+通道名用英文逗号分隔。需要 Windows 转发时可设置 `NOTIFY_CHANNELS_CRITICAL=wxpusher,bark,win_wx_relay`。转发端接收带 Bearer Token 的 JSON，字段为 `title`、`body`、`level`、`source`，成功接收后返回 2xx。发送请求也可用 `channels` 数组指定通道，空数组使用默认路由。
+
+### 真实联调
+
+在调用端设置与服务端相同的 `NOTIFY_API_KEY`。以下地址适用于在后端所在机器执行，在局域网其他设备上调用时改为树莓派地址。
+
+```bash
+HUB=http://127.0.0.1:8000/api/v1/notify
+curl -sS "$HUB/health"
+
+# 连续执行两次。第一次至少一个通道成功后，60 秒内第二次返回 suppressed。
+curl -sS -X POST "$HUB" \
+  -H "Authorization: Bearer $NOTIFY_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"source":"myplan-watcher","title":"树莓派推送联调","body":"检查微信与手表提醒","level":"critical","dedup_key":"myplan-watcher:smoke","cooldown_sec":60}'
+
+curl -sS -H "X-Notify-Key: $NOTIFY_API_KEY" "$HUB/logs?page=1&page_size=10"
+```
+
+`health` 公开返回配置完整的通道名称。日志支持中枢密钥或现有管理员会话，按记录 ID 倒序分页。发送接口只接受中枢密钥。各通道并发投递，每次尝试最多 5 秒，失败重试一次。HTTP 200 时可查看 `status` 区分全部受理（`sent`）、部分受理（`partial`）和冷却拦截（`suppressed`）。默认路由会跳过配置不完整的通道。所有目标均不可用时返回 HTTP 503，上游全部投递失败时返回 HTTP 502，两者均返回 `log_id`、`error` 和通道明细。
+
+冷却从同一 `dedup_key` 最近一次 `sent` 或 `partial` 开始计算，跨来源生效。不同脚本可使用带来源前缀的键。通道超时重试时，如果上游已接收第一次请求但响应丢失，终端可能收到两次提醒。
+
+在仓库根目录运行离线验收测试。测试使用临时 SQLite WAL 数据库和 HTTPX 模拟响应。
+
+```bash
+.venv/bin/python -m unittest discover -s backend/tests -v
+```
+
 ## 预置账号与激活码
 
 - **管理员账号**：`admin` / `admin123`（拥有全部权限与管理中心入口）

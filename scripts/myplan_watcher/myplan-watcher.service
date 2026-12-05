@@ -1,0 +1,18 @@
+[Unit]
+Description=UNSW myPlan c_gpa watcher
+Wants=network-online.target
+After=network-online.target pi-dashboard.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/Documents/WebApp/portal/scripts/myplan_watcher
+ExecStart=/home/pi/Documents/WebApp/portal/scripts/myplan_watcher/.venv/bin/python -u watcher.py --daemon
+Restart=on-failure
+RestartSec=30
+KillMode=mixed
+TimeoutStopSec=60
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

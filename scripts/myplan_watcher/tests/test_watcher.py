@@ -1,0 +1,212 @@
+import asyncio
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import capture
+import watcher
+from config import Config
+from extractor import FieldError, Reading, extract, normalized
+from notify import NotifyClient
+from state import Busy, SYDNEY, State, locked
+
+START = datetime(2026, 12, 5, 7, tzinfo=SYDNEY)
+CONFIG = Config("http://localhost/audit", True, None, "http://127.0.0.1:8000/api/v1/notify",
+                "test-only")
+
+
+def reply(value, status=200, url="https://example.test/api/GetAuditInfo?x=1", kind="fetch"):
+    return SimpleNamespace(status=status, url=url, request=SimpleNamespace(resource_type=kind),
+                           json=AsyncMock(return_value=value))
+
+
+class Page:
+    def __init__(self, responses, final_url="https://example.test/audit"):
+        self.responses = responses
+        self.url = final_url
+        self.listeners = {}
+
+    def on(self, name, callback):
+        self.listeners[name] = callback
+
+    def remove_listener(self, name, callback):
+        del self.listeners[name]
+
+    async def goto(self, *args, **kwargs):
+        for response in self.responses:
+            self.listeners["response"](response)
+
+
+class FieldTests(unittest.TestCase):
+    def test_nested_and_numeric_forms(self):
+        reading = extract({"a.b": [{"C_GPA": 5}, {"c_gpa": " 3.8500 "}]})
+        self.assertEqual(reading, Reading(" 3.8500 ", '$["a.b"][1].c_gpa'))
+        self.assertEqual(normalized(reading.value), normalized(3.85))
+        self.assertEqual(normalized("  N/A "), "N/A")
+
+    def test_missing_multiple_and_invalid(self):
+        for data, pattern in [({"C_GPA": 1}, "匹配数=0"), ([{"c_gpa": 1}, {"c_gpa": 2}],
+                               r"\$\[0\].c_gpa.*\$\[1\].c_gpa"),
+                              ({"c_gpa": None}, "NoneType"), ({"c_gpa": False}, "bool")]:
+            with self.subTest(data=data), self.assertRaisesRegex(FieldError, pattern):
+                extract(data)
+
+
+class CaptureTests(unittest.IsolatedAsyncioTestCase):
+    async def test_network_filter(self):
+        invalid = reply(None)
+        invalid.json.side_effect = ValueError("html")
+        page = Page([reply({}, kind="document"), reply({}, url="https://example.test/?getauditinfo"),
+                     reply({}, status=500), invalid, reply({"audit": {"c_gpa": 4}}, kind="xhr")])
+        result = await capture.observe(page, CONFIG.url, False, None)
+        self.assertEqual(result, Reading(4, "$.audit.c_gpa"))
+        self.assertFalse(page.listeners)
+
+    async def test_http_auth_and_final_host(self):
+        for code in (401, 403):
+            with self.assertRaises(capture.AuthExpired):
+                await capture.observe(Page([reply({}, code)]), CONFIG.url, False, None)
+        with patch.object(capture, "TIMEOUT", .01), self.assertRaises(capture.AuthExpired):
+            await capture.observe(Page([], "https://adfs.unsw.edu.au/login"), CONFIG.url, False, None)
+        self.assertIsNone(capture.sso_host("https://sso.unsw.edu.au.example.org/"))
+
+    async def test_manual_waits_through_login_and_invalid_replies(self):
+        report = Mock()
+        page = Page([reply({}, 401), reply({}), reply({"c_gpa": "4.0"})])
+        result = await capture.observe(page, CONFIG.url, True, report)
+        self.assertEqual(result.value, "4.0")
+        self.assertEqual(report.call_count, 1)
+
+
+class StateTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.directory = Path(tmp.name)
+        self.path = self.directory / "state.json"
+        self.client = Mock()
+
+    def events(self):
+        return [call.args[0] for call in self.client.send.call_args_list]
+
+    async def one(self, page, stamp=START):
+        async def fake_capture(config, directory, manual, invalid):
+            return await capture.observe(page, config.url, manual, invalid)
+        with patch.object(watcher, "capture", fake_capture), patch.object(watcher, "now", return_value=stamp):
+            return await watcher.check(CONFIG, self.directory, self.client)
+
+    async def test_lifecycle_with_restart_and_cooldown(self):
+        await self.one(Page([reply({"result": [{"c_gpa": 3.85}]})]))
+        self.assertEqual(State.read(self.path).last_json_path, "$.result[0].c_gpa")
+        await self.one(Page([reply({"c_gpa": "3.85"})]))
+        await self.one(Page([reply({"c_gpa": "3.95"})]))
+        with patch.object(capture, "TIMEOUT", .01):
+            for _ in range(2):
+                await self.one(Page([], "https://login.microsoftonline.com/signin"))
+        self.assertEqual(State.read(self.path).auth_status, "expired")
+        await self.one(Page([reply({"c_gpa": "3.950"})]))
+        events = self.events()
+        self.assertEqual([e["level"] for e in events], ["info", "critical", "critical", "info"])
+        for key in ["title", "body"]:
+            self.assertIn("3.85 -> 3.95", events[1][key])
+            self.assertIn(START.isoformat(), events[1][key])
+        self.assertEqual(events[1]["dedup_key"], "myplan-cgpa-3.95")
+        self.assertEqual(events[2]["dedup_key"], "myplan-auth-expired")
+        self.assertEqual(events[2]["cooldown_sec"], 21600)
+        self.assertIn("恢复", events[3]["title"])
+        state = State.read(self.path)
+        self.assertEqual((state.auth_status, state.consecutive_failures), ("ok", 0))
+
+    async def test_schema_failures_preserve_baseline_and_runtime_threshold(self):
+        await self.one(Page([reply({"c_gpa": 3})]))
+        for data in [{}, [{"c_gpa": 1}, {"c_gpa": 2}], {}, {}]:
+            await self.one(Page([reply(data)]))
+        state = State.read(self.path)
+        self.assertEqual(state.last_c_gpa, 3)
+        self.assertEqual(state.consecutive_failures, 4)
+        warnings = self.events()[1:]
+        self.assertTrue(all(e["level"] == "warning" for e in warnings))
+        self.assertIn("匹配数=0", warnings[0]["body"])
+        self.assertIn("$[1].c_gpa", warnings[1]["body"])
+        alarms = [e for e in warnings if e.get("dedup_key") == "myplan-runtime-error"]
+        self.assertEqual([e["cooldown_sec"] for e in alarms], [14400])
+
+    async def test_retry_once_and_count_per_check(self):
+        with patch.object(watcher, "capture", side_effect=capture.CaptureTimeout("timeout")) as get, \
+                patch.object(asyncio, "sleep", new_callable=AsyncMock) as sleep:
+            code = await watcher.check(CONFIG, self.directory, self.client)
+        self.assertEqual(code, 1)
+        self.assertEqual(get.await_count, 2)
+        sleep.assert_awaited_once_with(30)
+        self.assertEqual(State.read(self.path).consecutive_failures, 1)
+
+    async def test_heartbeat_delivery_and_outbox_replay(self):
+        page = lambda value: Page([reply({"c_gpa": value})])
+        await self.one(page("3"), START.replace(hour=8, minute=59))
+        self.client.send.side_effect = OSError("offline")
+        await self.one(page("4"), START.replace(hour=9))
+        failed = State.read(self.path)
+        self.assertIsNone(failed.last_heartbeat_date)
+        self.assertEqual(failed.last_c_gpa, "4")
+        self.assertEqual(len(failed.pending), 2)
+        self.client.send.reset_mock(side_effect=True)
+        for hour in [10, 14]:
+            await self.one(page("4"), START.replace(hour=hour))
+        await self.one(page("4"), (START + timedelta(days=1)).replace(hour=9))
+        self.assertEqual([e["level"] for e in self.events()], ["critical", "info", "info"])
+        self.assertEqual(State.read(self.path).last_heartbeat_date, "2026-12-06")
+
+    def test_cooldown_boundary_and_lock(self):
+        path = self.directory / "nested"
+        with locked(path), self.assertRaises(Busy), locked(path):
+            pass
+        state = State()
+        for hours in [0, 5, 6]:
+            stamp = START + timedelta(hours=hours)
+            state.expired("401", stamp)
+            state.deliver(self.path, self.client, lambda: stamp)
+        self.assertEqual(len(self.events()), 2)
+
+    async def test_broken_info_channel_does_not_block_critical(self):
+        from urllib.error import HTTPError
+
+        def send(event):
+            if event["level"] == "info":
+                raise HTTPError(CONFIG.notify_url, 503, "no channels", {}, None)
+
+        self.client.send.side_effect = send
+        await self.one(Page([reply({"c_gpa": 3})]))
+        await self.one(Page([reply({"c_gpa": 4})]))
+        self.assertEqual([e["level"] for e in self.events()], ["info", "info", "critical"])
+        self.assertEqual([item["event"]["level"] for item in State.read(self.path).pending], ["info"])
+
+    def test_atomic_failure_preserves_old_state(self):
+        state = State(last_c_gpa="3")
+        state.save(self.path)
+        state.last_c_gpa = "4"
+        with patch("state.os.replace", side_effect=OSError("disk")), self.assertRaises(OSError):
+            state.save(self.path)
+        self.assertEqual(State.read(self.path).last_c_gpa, "3")
+        self.assertEqual(list(self.directory.iterdir()), [self.path])
+
+    def test_notify_wire_contract(self):
+        client = NotifyClient(CONFIG)
+        client.opener = Mock()
+        from io import BytesIO
+        client.opener.open.return_value = BytesIO(b'{"status":"sent","log_id":1}')
+        client.send(dict(level="critical", title="变动", body="3 -> 4", dedup_key="test"))
+        request = client.opener.open.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("X-notify-key"), "test-only")
+        self.assertEqual(json.loads(request.data), dict(source="myplan-watcher", level="critical",
+                         title="变动", body="3 -> 4", dedup_key="test"))
+
+
+if __name__ == "__main__":
+    unittest.main()

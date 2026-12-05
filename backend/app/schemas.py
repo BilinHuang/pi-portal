@@ -2,8 +2,34 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
+
+
+NotifyLevel = Literal["info", "warning", "critical"]
+
+
+class NotifyRequest(BaseModel):
+    source: str = Field(min_length=1, max_length=128)
+    title: str = Field(min_length=1)
+    body: str = Field(min_length=1)
+    level: NotifyLevel = "info"
+    channels: Optional[List[str]] = None
+    dedup_key: Optional[str] = Field(default=None, min_length=1, max_length=256)
+    cooldown_sec: int = Field(default=0, ge=0)
+
+
+class ChannelResult(BaseModel):
+    status: Literal["sent", "failed", "skipped", "suppressed"]
+    attempts: int = 0
+    reason: Optional[str] = None
+
+
+class NotifyResponse(BaseModel):
+    log_id: int
+    status: Literal["sent", "partial", "failed", "suppressed"]
+    delivery_results: Dict[str, ChannelResult]
+    error: Optional[str] = None
 
 
 class LoginRequest(BaseModel):

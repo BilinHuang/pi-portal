@@ -11,6 +11,7 @@ data/*.db-shm
 data/*.db-wal
 data/studio_outputs/
 data/studio_inputs/
+data/.notify-locks/
 
 # Gemini API Keys (keep keys/README.md tracked, ignore actual .key files)
 keys/*.key
@@ -21,3 +22,9 @@ mp3/*
 .DS_Store
 keys/Gemini1.key keys/gemini2.key
 novels/*
+
+# Local credentials and myPlan browser/session state
+.env
+.env.*
+!.env.example
+/data/myplan_watcher/

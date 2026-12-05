@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from .database import Base
@@ -10,6 +10,22 @@ from .database import Base
 
 def utc_now():
     return datetime.now(timezone.utc)
+
+
+class NotificationLog(Base):
+    __tablename__ = "notification_logs"
+    __table_args__ = (Index("ix_notification_logs_dedup_created", "dedup_key", "created_at"),)
+
+    id = Column(Integer, primary_key=True)
+    source = Column(String(128), nullable=False)
+    level = Column(String(16), nullable=False)
+    title = Column(Text, nullable=False)
+    body = Column(Text, nullable=False)
+    dedup_key = Column(String(256), nullable=True)
+    channels_requested = Column(Text, nullable=False)
+    delivery_results = Column(Text, nullable=False)
+    status = Column(String(16), nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
 
 class User(Base):
