@@ -1,13 +1,16 @@
-"""Smart Home Hub API router and page renderer."""
+"""Smart Home Hub (6+) — ESP32 telemetry & LAN status panel with admin-only WOL."""
 from __future__ import annotations
 
 import json
+import os
+import re
+import socket
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -20,24 +23,51 @@ router = APIRouter(prefix="/api/smarthome", tags=["smart-home-hub"])
 
 APP_DATA_DIR = DATA_DIR / "smart_home_hub"
 STATE_FILE = APP_DATA_DIR / "state.json"
+ESP32_TOKEN = os.getenv("SMARTHOME_ESP32_TOKEN", "").strip()
+MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$")
 
 DEFAULT_STATE: Dict[str, Any] = {
-    "sensors": [
-        {"id": "s1", "name": "客厅温度", "room": "客厅", "value": "23.4", "unit": "°C", "updated_at": ""},
-        {"id": "s2", "name": "客厅湿度", "room": "客厅", "value": "52", "unit": "%", "updated_at": ""},
-        {"id": "s3", "name": "书房功耗", "room": "书房", "value": "148", "unit": "W", "updated_at": ""},
-        {"id": "s4", "name": "玄关人体感应", "room": "玄关", "value": "无人", "unit": "", "updated_at": ""},
+    "esp32_nodes": [
+        {
+            "id": "esp32-living",
+            "name": "客厅环境节点",
+            "room": "客厅",
+            "online": True,
+            "battery": 92,
+            "rssi": -54,
+            "readings": {"温度": "23.4 °C", "湿度": "52 %"},
+            "last_seen": "",
+        },
+        {
+            "id": "esp32-study",
+            "name": "书房桌面节点",
+            "room": "书房",
+            "online": True,
+            "battery": 100,
+            "rssi": -46,
+            "readings": {"温度": "24.1 °C", "光照": "310 lx"},
+            "last_seen": "",
+        },
     ],
-    "devices": [
-        {"id": "d1", "name": "客厅主灯", "room": "客厅", "kind": "light", "is_on": True, "level": 80},
-        {"id": "d2", "name": "书房台灯", "room": "书房", "kind": "light", "is_on": True, "level": 65},
-        {"id": "d3", "name": "卧室空调", "room": "卧室", "kind": "climate", "is_on": False, "level": 24},
-        {"id": "d4", "name": "工作站插座", "room": "书房", "kind": "plug", "is_on": True, "level": 100},
-    ],
-    "rules": [
-        {"id": "r1", "name": "日落后自动开玄关灯", "trigger": "日落 + 玄关移动", "action": "开启客厅主灯 50%", "enabled": True},
-        {"id": "r2", "name": "深夜节能模式", "trigger": "每日 01:00", "action": "关闭公共区域照明", "enabled": True},
-        {"id": "r3", "name": "高温自动制冷", "trigger": "客厅温度 > 27°C", "action": "开启卧室空调 24°C", "enabled": False},
+    "lan_devices": [
+        {
+            "id": "lan-mac",
+            "name": "MacBook Pro",
+            "host": "macbook.local",
+            "port": 11434,
+            "mac": "AA:BB:CC:DD:EE:01",
+            "online": False,
+            "last_checked": "",
+        },
+        {
+            "id": "lan-tx5",
+            "name": "天选 5 Pro",
+            "host": "tianxuan.local",
+            "port": 22,
+            "mac": "AA:BB:CC:DD:EE:02",
+            "online": False,
+            "last_checked": "",
+        },
     ],
 }
 
@@ -48,17 +78,24 @@ def _require_access(identity: CurrentIdentity, db: Session) -> None:
         raise HTTPException(status_code=404, detail="Not Found")
 
 
+def _require_admin(identity: CurrentIdentity) -> None:
+    if not identity.is_admin:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
 def _load_state() -> Dict[str, Any]:
     APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
     if STATE_FILE.exists():
         try:
-            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            if "esp32_nodes" in data and "lan_devices" in data:
+                return data
         except Exception:
             pass
     now = datetime.now(timezone.utc).isoformat()
     initial = json.loads(json.dumps(DEFAULT_STATE))
-    for s in initial["sensors"]:
-        s["updated_at"] = now
+    for n in initial["esp32_nodes"]:
+        n["last_seen"] = now
     STATE_FILE.write_text(json.dumps(initial, ensure_ascii=False, indent=2), encoding="utf-8")
     return initial
 
@@ -69,25 +106,38 @@ def _save_state(state: Dict[str, Any]) -> Dict[str, Any]:
     return state
 
 
-class DeviceCreate(BaseModel):
+def _tcp_probe(host: str, port: int, timeout: float = 0.6) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _send_wol_magic_packet(mac: str) -> None:
+    clean = mac.replace(":", "").replace("-", "").strip()
+    if len(clean) != 12:
+        raise ValueError("MAC 地址格式无效")
+    payload = bytes.fromhex("FF" * 6 + clean * 16)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.sendto(payload, ("255.255.255.255", 9))
+
+
+class Esp32ReportPayload(BaseModel):
+    node_id: str = Field(..., min_length=1, max_length=64)
+    name: Optional[str] = None
+    room: Optional[str] = None
+    battery: Optional[int] = Field(default=None, ge=0, le=100)
+    rssi: Optional[int] = None
+    readings: Dict[str, Any] = Field(default_factory=dict)
+
+
+class LanDeviceCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=64)
-    room: str = Field(default="客厅", max_length=32)
-    kind: str = Field(default="switch", max_length=24)
-
-
-class DevicePatch(BaseModel):
-    is_on: Optional[bool] = None
-    level: Optional[int] = None
-
-
-class RuleCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=80)
-    trigger: str = Field(..., min_length=1, max_length=120)
-    action: str = Field(..., min_length=1, max_length=120)
-
-
-class RulePatch(BaseModel):
-    enabled: bool
+    host: str = Field(..., min_length=1, max_length=128)
+    port: int = Field(default=22, ge=1, le=65535)
+    mac: str = Field(default="", max_length=32)
 
 
 @router.get("/state")
@@ -96,111 +146,145 @@ def get_state(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    return _load_state()
+    state = _load_state()
+    now = datetime.now(timezone.utc)
+    nodes = []
+    for n in state["esp32_nodes"]:
+        item = dict(n)
+        if item.get("last_seen"):
+            try:
+                dt = datetime.fromisoformat(item["last_seen"])
+                item["online"] = (now - dt).total_seconds() < 600
+            except Exception:
+                pass
+        nodes.append(item)
+    return {
+        "is_admin": identity.is_admin,
+        "esp32_nodes": nodes,
+        "lan_devices": state["lan_devices"],
+    }
 
 
-@router.post("/devices")
-def add_device(
-    body: DeviceCreate,
+@router.post("/esp32/report")
+def ingest_esp32_report(
+    body: Esp32ReportPayload,
+    x_esp32_token: Optional[str] = Header(default=None),
+    identity: CurrentIdentity = Depends(get_current_identity),
+):
+    """Receive lightweight HTTP telemetry pushes from ESP32 nodes."""
+    token_ok = bool(ESP32_TOKEN) and x_esp32_token == ESP32_TOKEN
+    if not token_ok and not identity.is_admin:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+    state = _load_state()
+    now = datetime.now(timezone.utc).isoformat()
+    existing = next((n for n in state["esp32_nodes"] if n["id"] == body.node_id), None)
+    if existing:
+        if body.name:
+            existing["name"] = body.name.strip()
+        if body.room:
+            existing["room"] = body.room.strip()
+        if body.battery is not None:
+            existing["battery"] = body.battery
+        if body.rssi is not None:
+            existing["rssi"] = body.rssi
+        if body.readings:
+            existing["readings"] = {str(k): str(v) for k, v in body.readings.items()}
+        existing["online"] = True
+        existing["last_seen"] = now
+        node = existing
+    else:
+        node = {
+            "id": body.node_id.strip(),
+            "name": (body.name or body.node_id).strip(),
+            "room": (body.room or "未分组").strip(),
+            "online": True,
+            "battery": body.battery,
+            "rssi": body.rssi,
+            "readings": {str(k): str(v) for k, v in body.readings.items()},
+            "last_seen": now,
+        }
+        state["esp32_nodes"].append(node)
+    _save_state(state)
+    return {"ok": True, "node": node}
+
+
+@router.post("/lan/probe")
+def probe_lan_devices(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
+    state = _load_state()
+    now = datetime.now(timezone.utc).isoformat()
+    for d in state["lan_devices"]:
+        d["online"] = _tcp_probe(d["host"], int(d.get("port") or 22))
+        d["last_checked"] = now
+    _save_state(state)
+    return {"lan_devices": state["lan_devices"]}
+
+
+@router.post("/lan")
+def add_lan_device(
+    body: LanDeviceCreate,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+):
+    _require_access(identity, db)
+    _require_admin(identity)
+    mac = body.mac.strip().upper()
+    if mac and not MAC_RE.match(mac):
+        raise HTTPException(status_code=400, detail="MAC 地址格式应为 AA:BB:CC:DD:EE:FF")
     state = _load_state()
     item = {
         "id": uuid.uuid4().hex[:8],
         "name": body.name.strip(),
-        "room": body.room.strip() or "默认",
-        "kind": body.kind.strip() or "switch",
-        "is_on": False,
-        "level": 100,
+        "host": body.host.strip(),
+        "port": body.port,
+        "mac": mac,
+        "online": False,
+        "last_checked": "",
     }
-    state["devices"].append(item)
+    state["lan_devices"].append(item)
     _save_state(state)
     return item
 
 
-@router.patch("/devices/{device_id}")
-def update_device(
-    device_id: str,
-    body: DevicePatch,
-    identity: CurrentIdentity = Depends(get_current_identity),
-    db: Session = Depends(get_db),
-):
-    _require_access(identity, db)
-    state = _load_state()
-    for d in state["devices"]:
-        if d["id"] == device_id:
-            if body.is_on is not None:
-                d["is_on"] = body.is_on
-            if body.level is not None:
-                d["level"] = max(0, min(100, body.level))
-            _save_state(state)
-            return d
-    raise HTTPException(status_code=404, detail="Device not found")
-
-
-@router.delete("/devices/{device_id}")
-def delete_device(
+@router.delete("/lan/{device_id}")
+def delete_lan_device(
     device_id: str,
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
+    _require_admin(identity)
     state = _load_state()
-    state["devices"] = [d for d in state["devices"] if d["id"] != device_id]
+    state["lan_devices"] = [d for d in state["lan_devices"] if d["id"] != device_id]
     _save_state(state)
     return {"ok": True}
 
 
-@router.post("/rules")
-def add_rule(
-    body: RuleCreate,
+@router.post("/lan/{device_id}/wol")
+def wake_lan_device(
+    device_id: str,
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
+    """Send a Wake-on-LAN magic packet (admin only)."""
     _require_access(identity, db)
+    _require_admin(identity)
     state = _load_state()
-    rule = {
-        "id": uuid.uuid4().hex[:8],
-        "name": body.name.strip(),
-        "trigger": body.trigger.strip(),
-        "action": body.action.strip(),
-        "enabled": True,
-    }
-    state["rules"].append(rule)
-    _save_state(state)
-    return rule
-
-
-@router.patch("/rules/{rule_id}")
-def toggle_rule(
-    rule_id: str,
-    body: RulePatch,
-    identity: CurrentIdentity = Depends(get_current_identity),
-    db: Session = Depends(get_db),
-):
-    _require_access(identity, db)
-    state = _load_state()
-    for r in state["rules"]:
-        if r["id"] == rule_id:
-            r["enabled"] = body.enabled
-            _save_state(state)
-            return r
-    raise HTTPException(status_code=404, detail="Rule not found")
-
-
-@router.delete("/rules/{rule_id}")
-def delete_rule(
-    rule_id: str,
-    identity: CurrentIdentity = Depends(get_current_identity),
-    db: Session = Depends(get_db),
-):
-    _require_access(identity, db)
-    state = _load_state()
-    state["rules"] = [r for r in state["rules"] if r["id"] != rule_id]
-    _save_state(state)
-    return {"ok": True}
+    target = next((d for d in state["lan_devices"] if d["id"] == device_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Device not found")
+    mac = (target.get("mac") or "").strip()
+    if not mac or not MAC_RE.match(mac):
+        raise HTTPException(status_code=400, detail="该设备未配置有效 MAC 地址")
+    try:
+        _send_wol_magic_packet(mac)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"WOL 发送失败: {exc}")
+    return {"ok": True, "device": target["name"], "mac": mac}
 
 
 def render_page(service: Service, identity: CurrentIdentity) -> str:

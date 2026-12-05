@@ -6,115 +6,127 @@
   <title>__SERVICE_NAME__ — Pi 5</title>
   <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
   <style>
-    .sensor-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 0.85rem;
-      margin-bottom: 1.5rem;
+    .sh-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
     }
-    .sensor-card {
+    .sh-head .large-title { margin-bottom: 0.15rem; }
+    .sh-sub { font-size: 0.84rem; color: var(--text-muted); }
+    .node-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 0.9rem;
+    }
+    .node-card {
       background: var(--bg-card);
       border-radius: var(--radius-card);
       box-shadow: var(--shadow-card);
-      padding: 1rem 1.15rem;
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
     }
-    .sensor-room { font-size: 0.76rem; color: var(--text-faint); }
-    .sensor-name { font-size: 0.86rem; font-weight: 500; color: var(--text-muted); margin-top: 0.15rem; }
-    .sensor-val {
-      font-size: 1.85rem;
-      font-weight: 600;
-      letter-spacing: -0.03em;
+    .node-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+    .node-name { font-size: 1rem; font-weight: 600; }
+    .node-room { font-size: 0.78rem; color: var(--text-muted); }
+    .readings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.5rem;
+    }
+    .reading-cell {
+      background: var(--bg-inset);
+      border-radius: 10px;
+      padding: 0.55rem 0.7rem;
+    }
+    .reading-k { font-size: 0.74rem; color: var(--text-muted); }
+    .reading-v { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 0.1rem; }
+    .node-foot {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      color: var(--text-faint);
+      border-top: 0.5px solid var(--separator);
+      padding-top: 0.55rem;
       font-variant-numeric: tabular-nums;
-      margin-top: 0.25rem;
     }
-    .sensor-unit { font-size: 0.86rem; font-weight: 400; color: var(--text-muted); margin-left: 0.15rem; }
     .group-head {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
-      margin: 1.75rem 0 0.5rem;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 1.85rem 0 0.5rem;
     }
     .group-head .group-title { margin: 0; }
     .row-main { display: flex; flex-direction: column; gap: 0.12rem; }
     .row-title { font-weight: 500; }
-    .row-sub { font-size: 0.78rem; color: var(--text-muted); }
-    .row-right { display: flex; align-items: center; gap: 0.65rem; }
+    .row-sub { font-size: 0.78rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .row-right { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
   </style>
 </head>
 <body>
   <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
 
   <main class="app-shell narrow">
-    <h1 class="large-title">__SERVICE_NAME__</h1>
+    <div class="sh-head">
+      <div>
+        <h1 class="large-title">__SERVICE_NAME__</h1>
+        <p class="sh-sub" id="mode-note">ESP32 节点状态与局域网设备只读监控</p>
+      </div>
+      <span class="circle-badge" id="perm-badge">只读视图</span>
+    </div>
 
-    <div class="sensor-grid" id="sensor-grid"></div>
+    <h2 class="group-title">ESP32 节点状态</h2>
+    <div class="node-grid" id="esp32-grid"></div>
 
     <div class="group-head">
-      <h2 class="group-title">设备控制</h2>
-      <button type="button" class="btn btn-plain" onclick="openModal('modal-device')">添加设备</button>
+      <h2 class="group-title">局域网设备</h2>
+      <div class="row-actions">
+        <button type="button" class="btn btn-outline" id="btn-probe" onclick="probeLan()">探测在线状态</button>
+        <button type="button" class="btn btn-plain hidden" id="btn-add-lan" onclick="openModal()">添加设备</button>
+      </div>
     </div>
-    <div class="list-group" id="device-list"></div>
-
-    <div class="group-head">
-      <h2 class="group-title">自动化规则</h2>
-      <button type="button" class="btn btn-plain" onclick="openModal('modal-rule')">新建规则</button>
-    </div>
-    <div class="list-group" id="rule-list"></div>
+    <div class="list-group" id="lan-list"></div>
+    <p class="group-footnote" id="wol-footnote">WOL 网络唤醒与设备维护仅对管理员开放。</p>
   </main>
 
-  <div class="modal-backdrop hidden" id="modal-device">
+  <div class="modal-backdrop hidden" id="modal-lan">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>添加设备</h3>
-        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal('modal-device')">✕</button>
+        <h3>添加局域网设备</h3>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal()">✕</button>
       </div>
-      <form id="form-device">
+      <form id="form-lan">
         <div class="form-group">
-          <label for="dev-name">设备名称</label>
-          <input type="text" id="dev-name" placeholder="例如：阳台灯带" required />
+          <label for="lan-name">设备名称</label>
+          <input type="text" id="lan-name" placeholder="例如：天选 5 Pro" required />
+        </div>
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="lan-host">主机名或内网地址</label>
+            <input type="text" id="lan-host" placeholder="tianxuan.local" required />
+          </div>
+          <div class="form-group">
+            <label for="lan-port">探测端口</label>
+            <input type="number" id="lan-port" value="22" min="1" max="65535" required />
+          </div>
         </div>
         <div class="form-group">
-          <label for="dev-room">所属房间</label>
-          <input type="text" id="dev-room" value="客厅" required />
-        </div>
-        <div class="form-group">
-          <label for="dev-kind">类型</label>
-          <select id="dev-kind" class="reg-select">
-            <option value="light">照明</option>
-            <option value="plug">智能插座</option>
-            <option value="climate">温控空调</option>
-            <option value="switch">通用开关</option>
-          </select>
+          <label for="lan-mac">MAC 地址（用于 WOL 唤醒）</label>
+          <input type="text" id="lan-mac" placeholder="AA:BB:CC:DD:EE:FF" />
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-device')">取消</button>
-          <button type="submit" class="btn btn-accent">添加</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <div class="modal-backdrop hidden" id="modal-rule">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>新建自动化规则</h3>
-        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal('modal-rule')">✕</button>
-      </div>
-      <form id="form-rule">
-        <div class="form-group">
-          <label for="rule-name">规则名称</label>
-          <input type="text" id="rule-name" placeholder="例如：离家一键关闭" required />
-        </div>
-        <div class="form-group">
-          <label for="rule-trigger">触发条件</label>
-          <input type="text" id="rule-trigger" placeholder="例如：手机离开 Wi-Fi 10 分钟" required />
-        </div>
-        <div class="form-group">
-          <label for="rule-action">执行动作</label>
-          <input type="text" id="rule-action" placeholder="例如：关闭所有灯光与插座" required />
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-rule')">取消</button>
+          <button type="button" class="btn btn-ghost" onclick="closeModal()">取消</button>
           <button type="submit" class="btn btn-accent">保存</button>
         </div>
       </form>
@@ -124,130 +136,125 @@
   <div class="toast hidden" id="toast"></div>
 
   <script>
+    let isAdmin = false;
+
     function esc(s) {
       return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
-    function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
-    function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+    function openModal() { document.getElementById("modal-lan").classList.remove("hidden"); }
+    function closeModal() { document.getElementById("modal-lan").classList.add("hidden"); }
     function toast(msg) {
       const t = document.getElementById("toast");
       t.textContent = msg;
       t.classList.remove("hidden");
       clearTimeout(window.__t);
-      window.__t = setTimeout(() => t.classList.add("hidden"), 2200);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2400);
     }
 
     async function loadState() {
       const res = await fetch("/api/smarthome/state");
       const data = await res.json();
+      isAdmin = Boolean(data.is_admin);
 
-      document.getElementById("sensor-grid").innerHTML = (data.sensors || []).map((s) => `
-        <div class="sensor-card">
-          <div class="sensor-room">${esc(s.room)}</div>
-          <div class="sensor-name">${esc(s.name)}</div>
-          <div class="sensor-val">${esc(s.value)}<span class="sensor-unit">${esc(s.unit)}</span></div>
-        </div>
-      `).join("");
+      const badge = document.getElementById("perm-badge");
+      badge.textContent = isAdmin ? "管理员控制" : "只读视图";
+      badge.className = isAdmin ? "circle-badge circle-admin" : "circle-badge";
+      document.getElementById("btn-add-lan").classList.toggle("hidden", !isAdmin);
 
-      const devEl = document.getElementById("device-list");
-      devEl.innerHTML = (data.devices || []).length
-        ? data.devices.map((d) => `
+      const grid = document.getElementById("esp32-grid");
+      grid.innerHTML = (data.esp32_nodes || []).map((n) => {
+        const entries = Object.entries(n.readings || {});
+        const bat = n.battery != null ? `电量 ${n.battery}%` : "外接供电";
+        const rssi = n.rssi != null ? `RSSI ${n.rssi} dBm` : "";
+        return `
+          <div class="node-card">
+            <div class="node-top">
+              <div>
+                <div class="node-name">${esc(n.name)}</div>
+                <div class="node-room">${esc(n.room)} · <code>${esc(n.id)}</code></div>
+              </div>
+              <span class="status-tag ${n.online ? "status-tag-active" : "status-tag-offline"}">${n.online ? "在线" : "离线"}</span>
+            </div>
+            <div class="readings-grid">
+              ${entries.map(([k, v]) => `
+                <div class="reading-cell">
+                  <div class="reading-k">${esc(k)}</div>
+                  <div class="reading-v">${esc(v)}</div>
+                </div>
+              `).join("")}
+            </div>
+            <div class="node-foot">
+              <span>${bat}</span>
+              <span>${rssi}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const lanEl = document.getElementById("lan-list");
+      lanEl.innerHTML = (data.lan_devices || []).length
+        ? data.lan_devices.map((d) => `
           <div class="list-row">
             <div class="row-main">
               <span class="row-title">${esc(d.name)}</span>
-              <span class="row-sub">${esc(d.room)} · ${d.is_on ? "已开启" : "已关闭"}</span>
+              <span class="row-sub"><code>${esc(d.host)}:${d.port}</code>${d.mac ? ` · ${esc(d.mac)}` : ""}</span>
             </div>
             <div class="row-right">
-              <label class="switch">
-                <input type="checkbox" ${d.is_on ? "checked" : ""} onchange="toggleDevice('${d.id}', this.checked)" />
-                <span></span>
-              </label>
-              <button type="button" class="btn-action destructive" onclick="delDevice('${d.id}')">删除</button>
+              <span class="status-tag ${d.online ? "status-tag-active" : "status-tag-offline"}">${d.online ? "在线" : "离线"}</span>
+              ${isAdmin && d.mac ? `<button type="button" class="btn-action" onclick="sendWol('${d.id}')">WOL 唤醒</button>` : ""}
+              ${isAdmin ? `<button type="button" class="btn-action destructive" onclick="delLan('${d.id}')">删除</button>` : ""}
             </div>
           </div>
         `).join("")
-        : '<div class="list-row list-empty">暂无设备</div>';
-
-      const ruleEl = document.getElementById("rule-list");
-      ruleEl.innerHTML = (data.rules || []).length
-        ? data.rules.map((r) => `
-          <div class="list-row">
-            <div class="row-main">
-              <span class="row-title">${esc(r.name)}</span>
-              <span class="row-sub">${esc(r.trigger)} → ${esc(r.action)}</span>
-            </div>
-            <div class="row-right">
-              <label class="switch">
-                <input type="checkbox" ${r.enabled ? "checked" : ""} onchange="toggleRule('${r.id}', this.checked)" />
-                <span></span>
-              </label>
-              <button type="button" class="btn-action destructive" onclick="delRule('${r.id}')">删除</button>
-            </div>
-          </div>
-        `).join("")
-        : '<div class="list-row list-empty">暂无规则</div>';
+        : '<div class="list-row list-empty">暂无局域网设备</div>';
     }
 
-    async function toggleDevice(id, isOn) {
-      await fetch(`/api/smarthome/devices/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_on: isOn }),
-      });
+    async function probeLan() {
+      const btn = document.getElementById("btn-probe");
+      btn.disabled = true;
+      btn.textContent = "探测中…";
+      try {
+        await fetch("/api/smarthome/lan/probe", { method: "POST" });
+        await loadState();
+        toast("在线状态已更新");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "探测在线状态";
+      }
+    }
+
+    async function sendWol(id) {
+      const res = await fetch(`/api/smarthome/lan/${id}/wol`, { method: "POST" });
+      const data = await res.json();
+      toast(res.ok ? `已向 ${data.device} 发送 WOL 魔术包` : (data.detail || "唤醒失败"));
+    }
+
+    async function delLan(id) {
+      await fetch(`/api/smarthome/lan/${id}`, { method: "DELETE" });
+      toast("已删除");
       loadState();
     }
 
-    async function delDevice(id) {
-      await fetch(`/api/smarthome/devices/${id}`, { method: "DELETE" });
-      toast("设备已移除");
-      loadState();
-    }
-
-    async function toggleRule(id, enabled) {
-      await fetch(`/api/smarthome/rules/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      });
-    }
-
-    async function delRule(id) {
-      await fetch(`/api/smarthome/rules/${id}`, { method: "DELETE" });
-      toast("规则已删除");
-      loadState();
-    }
-
-    document.getElementById("form-device").addEventListener("submit", async (e) => {
+    document.getElementById("form-lan").addEventListener("submit", async (e) => {
       e.preventDefault();
-      await fetch("/api/smarthome/devices", {
+      const res = await fetch("/api/smarthome/lan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: document.getElementById("dev-name").value,
-          room: document.getElementById("dev-room").value,
-          kind: document.getElementById("dev-kind").value,
+          name: document.getElementById("lan-name").value,
+          host: document.getElementById("lan-host").value,
+          port: parseInt(document.getElementById("lan-port").value, 10) || 22,
+          mac: document.getElementById("lan-mac").value,
         }),
       });
+      if (!res.ok) {
+        const d = await res.json();
+        toast(d.detail || "保存失败");
+        return;
+      }
       e.target.reset();
-      closeModal("modal-device");
+      closeModal();
       toast("设备已添加");
-      loadState();
-    });
-
-    document.getElementById("form-rule").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      await fetch("/api/smarthome/rules", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: document.getElementById("rule-name").value,
-          trigger: document.getElementById("rule-trigger").value,
-          action: document.getElementById("rule-action").value,
-        }),
-      });
-      e.target.reset();
-      closeModal("modal-rule");
-      toast("规则已保存");
       loadState();
     });
 
