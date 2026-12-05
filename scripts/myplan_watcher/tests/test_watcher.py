@@ -24,7 +24,7 @@ CONFIG = Config("http://localhost/audit", True, None, "http://127.0.0.1:8000/api
 
 def reply(value, status=200, url="https://example.test/api/GetAuditInfo?x=1", kind="fetch"):
     return SimpleNamespace(status=status, url=url, request=SimpleNamespace(resource_type=kind),
-                           json=AsyncMock(return_value=value))
+                           text=AsyncMock(return_value=json.dumps(value)))
 
 
 class Page:
@@ -60,9 +60,16 @@ class FieldTests(unittest.TestCase):
 
 
 class CaptureTests(unittest.IsolatedAsyncioTestCase):
+    async def test_audit_response_prefix(self):
+        for prefix in (")]}',\n", ")\n]\n}',\r\n"):
+            response = reply(None)
+            response.text.return_value = prefix + json.dumps({"grades_summary": {"c_gpa": 1.25}})
+            reading = await capture.observe(Page([response]), CONFIG.url, False, None)
+            self.assertEqual(reading, Reading(1.25, "$.grades_summary.c_gpa"))
+
     async def test_network_filter(self):
         invalid = reply(None)
-        invalid.json.side_effect = ValueError("html")
+        invalid.text.return_value = "<html></html>"
         page = Page([reply({}, kind="document"), reply({}, url="https://example.test/?getauditinfo"),
                      reply({}, status=500), invalid, reply({"audit": {"c_gpa": 4}}, kind="xhr")])
         result = await capture.observe(page, CONFIG.url, False, None)

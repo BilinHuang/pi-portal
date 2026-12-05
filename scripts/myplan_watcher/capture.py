@@ -1,5 +1,6 @@
 """One Chromium lifetime per attempt. Observe only the audit page's XHR/fetch."""
 import asyncio
+import json
 import logging
 import re
 from urllib.parse import urlsplit
@@ -73,7 +74,10 @@ async def observe(page, url, manual, on_invalid):
                 last_issue = f"getauditinfo HTTP {response.status}"
                 continue
             try:
-                document = await response.json()
+                text = await response.text()
+                # myPlan can prepend an anti-XSSI marker before the JSON document.
+                text = re.sub(r"^\s*\)\s*\]\s*\}'[,]\s*", "", text, count=1)
+                document = json.loads(text)
             except (ValueError, UnicodeError, BrowserError) as exc:
                 last_issue = f"getauditinfo HTTP 200 无法读取 JSON ({type(exc).__name__})"
                 logging.warning("%s", last_issue)
