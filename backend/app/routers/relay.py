@@ -334,23 +334,22 @@ def stream_relay_completion(
 def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
     """Render the responsive Gemini Relay Station Web UI for `/apps/gemini-relay`."""
     return f"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="auto">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover" />
-  <title>{service.name} — Pi 5 Portal</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=2.2" />
+  <title>{service.name} — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
   <style>
-    .studio-wrap {{
-      max-width: 960px;
-      margin: 1.5rem auto 4rem;
-      padding: 0 1.1rem;
+    .relay-shell {{
+      max-width: 920px;
+      padding-top: 1.5rem;
     }}
     .studio-config-bar {{
       background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 1rem 1.2rem;
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 1.15rem 1.3rem;
       margin-bottom: 1rem;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -358,21 +357,45 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
       align-items: end;
     }}
     .cfg-item label {{
-      display: block;
-      font-size: 0.76rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
       color: var(--text-muted);
-      margin-bottom: 0.3rem;
-      font-weight: 600;
+      margin-bottom: 0.35rem;
+      font-weight: 500;
     }}
-    .cfg-item select, .cfg-item input {{
+    .cfg-quick-row {{
+      display: inline-flex;
+      gap: 0.25rem;
+    }}
+    .btn-action.is-active {{
+      background: var(--accent);
+      color: #fff;
+    }}
+    .cfg-item select,
+    .cfg-item input,
+    .studio-textarea {{
       width: 100%;
-      background: #0b1120;
-      border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 8px;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
       color: var(--text-main);
-      padding: 0.5rem 0.7rem;
-      font-size: 0.84rem;
+      padding: 0.52rem 0.75rem;
+      font-size: 0.88rem;
       outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }}
+    .cfg-item select:focus,
+    .cfg-item input:focus,
+    .studio-textarea:focus {{
+      background: var(--bg-card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }}
+    .custom-model-input {{
+      display: none;
+      margin-top: 0.45rem;
     }}
     .key-badge-bar {{
       grid-column: 1 / -1;
@@ -381,39 +404,43 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
       align-items: center;
       flex-wrap: wrap;
       gap: 0.5rem;
-      padding-top: 0.55rem;
-      border-top: 1px solid rgba(255,255,255,0.06);
+      padding-top: 0.65rem;
+      border-top: 0.5px solid var(--separator);
       font-size: 0.78rem;
       color: var(--text-muted);
     }}
     .studio-tabs {{
-      display: flex;
-      gap: 0.5rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      background: var(--fill-soft);
+      padding: 2px;
+      border-radius: 10px;
       margin-bottom: 1rem;
     }}
     .studio-tab {{
-      flex: 1;
       text-align: center;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-muted);
-      font-size: 0.88rem;
-      font-weight: 600;
-      padding: 0.7rem 1rem;
-      border-radius: 11px;
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-size: 0.86rem;
+      font-weight: 500;
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background 0.18s ease, box-shadow 0.18s ease;
     }}
     .studio-tab.active {{
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent);
-      border-color: rgba(56, 189, 248, 0.4);
+      background: var(--seg-active);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
     }}
-    .sys-prompt-box {{
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-      border-radius: 12px;
-      padding: 0.95rem 1.1rem;
+    .sys-prompt-box,
+    .relay-card {{
+      background: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 1.15rem 1.3rem;
       margin-bottom: 1rem;
     }}
     .sys-prompt-header {{
@@ -422,32 +449,15 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
       align-items: center;
       flex-wrap: wrap;
       gap: 0.5rem;
-      margin-bottom: 0.45rem;
+      margin-bottom: 0.55rem;
       font-size: 0.82rem;
       font-weight: 600;
-      color: #38bdf8;
+      color: var(--text-muted);
     }}
     .studio-textarea {{
-      width: 100%;
-      background: #0b1120;
-      border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 10px;
-      color: var(--text-main);
-      padding: 0.75rem 0.9rem;
-      font-size: 0.9rem;
       line-height: 1.6;
-      outline: none;
       resize: vertical;
-    }}
-    .studio-textarea:focus {{
-      border-color: var(--accent);
-    }}
-    .relay-card {{
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 1.2rem;
-      margin-bottom: 1rem;
+      padding: 0.7rem 0.85rem;
     }}
     .monitor-header {{
       display: flex;
@@ -455,28 +465,27 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
       align-items: center;
       flex-wrap: wrap;
       gap: 0.75rem;
-      padding-bottom: 0.8rem;
-      margin-bottom: 0.95rem;
-      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 0.85rem;
+      margin-bottom: 1rem;
+      border-bottom: 0.5px solid var(--separator);
     }}
     .status-badge-row {{
       display: flex;
       align-items: center;
       gap: 0.5rem;
       font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--accent);
+      font-weight: 500;
+      color: var(--text-muted);
     }}
     .pulse-dot {{
-      width: 9px;
-      height: 9px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: #64748b;
+      background: var(--text-faint);
       flex-shrink: 0;
     }}
     .pulse-dot.live {{
-      background: #10b981;
-      box-shadow: 0 0 8px #10b981;
+      background: var(--success);
       animation: pulse 1.4s infinite;
     }}
     @keyframes pulse {{
@@ -486,45 +495,38 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
     .chat-history {{
       display: flex;
       flex-direction: column;
-      gap: 0.85rem;
+      gap: 0.75rem;
       max-height: 520px;
       overflow-y: auto;
-      padding-right: 0.25rem;
+      padding-right: 0.2rem;
       margin-bottom: 1rem;
     }}
     .chat-empty {{
       text-align: center;
       color: var(--text-muted);
-      font-size: 0.85rem;
+      font-size: 0.86rem;
       padding: 2.2rem 1rem;
-      background: rgba(11, 17, 32, 0.5);
-      border: 1px dashed rgba(255,255,255,0.08);
-      border-radius: 10px;
+      background: var(--bg-inset);
+      border-radius: 12px;
     }}
     .msg-item {{
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 0.85rem 1rem;
-      border: 1px solid rgba(255,255,255,0.08);
-      line-height: 1.7;
+      line-height: 1.65;
       font-size: 0.92rem;
+      width: 100%;
     }}
     .msg-user {{
-      background: rgba(14, 165, 233, 0.12);
-      border-color: rgba(56, 189, 248, 0.28);
-      align-self: flex-end;
-      width: 100%;
+      background: var(--accent-soft);
     }}
     .msg-model {{
-      background: rgba(11, 17, 32, 0.85);
-      border-color: rgba(255, 255, 255, 0.1);
-      align-self: flex-start;
-      width: 100%;
+      background: var(--bg-inset);
     }}
     .msg-meta {{
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 0.75rem;
+      font-size: 0.76rem;
       color: var(--text-muted);
       margin-bottom: 0.35rem;
       font-weight: 600;
@@ -532,59 +534,62 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
     .msg-text {{
       white-space: pre-wrap;
       word-break: break-word;
-      color: #e2e8f0;
+      color: var(--text-main);
     }}
-    .input-actions-row {{
-      display: flex;
-      gap: 0.65rem;
-      margin-top: 0.85rem;
-      flex-wrap: wrap;
-    }}
-    .run-btn {{
-      flex: 1;
-      min-width: 180px;
-      background: linear-gradient(135deg, #0ea5e9, #2563eb);
-      color: #fff;
-      border: none;
-      padding: 0.82rem 1.2rem;
-      border-radius: 10px;
-      font-size: 0.94rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }}
-    .run-btn:disabled {{
-      opacity: 0.45;
-      cursor: not-allowed;
+    .single-view-hint {{
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-bottom: 0.45rem;
+      font-weight: 500;
     }}
     .single-output-box {{
-      background: #0b1120;
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 10px;
+      background: var(--bg-inset);
+      border-radius: 12px;
       padding: 1rem;
       min-height: 160px;
       white-space: pre-wrap;
       word-break: break-word;
-      line-height: 1.8;
-      font-size: 0.94rem;
-      color: #e2e8f0;
+      line-height: 1.75;
+      font-size: 0.93rem;
+      color: var(--text-main);
       margin-bottom: 1rem;
+    }}
+    .prompt-head {{
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 0.4rem;
+      font-weight: 500;
+    }}
+    .input-actions-row {{
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 0.75rem;
+    }}
+    .send-btn {{
+      min-width: 140px;
+      padding: 0.55rem 1.3rem;
+    }}
+    @media (max-width: 600px) {{
+      .studio-tabs {{ grid-template-columns: 1fr; }}
+      .send-btn {{ width: 100%; }}
     }}
   </style>
 </head>
 <body>
-  <div class="studio-wrap">
-    <div class="subapp-header">
-      <a href="/" class="btn btn-ghost">← 返回</a>
-      <span class="status-tag status-tag-active">{service.icon} {service.name}</span>
-    </div>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell relay-shell">
+    <h1 class="large-title">{service.name}</h1>
 
     <!-- Top Engine & Key Bar -->
     <div class="studio-config-bar">
       <div class="cfg-item">
-        <label for="model-select" style="display:flex;justify-content:space-between;align-items:center;">
+        <label for="model-select">
           <span>Gemini 模型</span>
-          <span style="display:inline-flex;gap:0.25rem;">
+          <span class="cfg-quick-row">
             <button type="button" class="btn-action" id="quick-35fl" onclick="setModelQuick('gemini-3.5-flash-lite')">3.5 FL</button>
             <button type="button" class="btn-action" id="quick-31fl" onclick="setModelQuick('gemini-3.1-flash-lite')">3.1 FL</button>
           </span>
@@ -593,13 +598,13 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
           <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (3.5 FL)</option>
           <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (3.1 FL)</option>
           <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
-          <option value="__custom__">自定义模型 ID...</option>
+          <option value="__custom__">自定义模型 ID…</option>
         </select>
         <input
           type="text"
           id="custom-model-input"
+          class="custom-model-input"
           placeholder="输入自定义模型 ID，如 gemini-3.1-flash-lite"
-          style="display:none;margin-top:0.4rem;"
         />
       </div>
 
@@ -621,40 +626,40 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
       <div class="cfg-item">
         <label for="key-select">API Key 调度 (keys/*.key)</label>
         <select id="key-select">
-          <option value="auto" selected>🔄 自动轮询与故障切换</option>
+          <option value="auto" selected>自动轮询与故障切换</option>
         </select>
       </div>
 
       <div class="key-badge-bar">
-        <span id="keys-status-text">正在检测 keys/ 目录...</span>
+        <span id="keys-status-text">正在检测 keys/ 目录…</span>
         <span>共享多密钥池 · 支持自定义 System Prompt</span>
       </div>
     </div>
 
     <!-- Mode Switch Tabs: Multi-turn Chat vs Single-turn -->
-    <div class="studio-tabs">
-      <button class="studio-tab active" id="tab-chat" onclick="switchRelayMode('chat')">
-        💬 多轮对话模式 (保留上下文)
+    <div class="studio-tabs" role="tablist">
+      <button type="button" class="studio-tab active" id="tab-chat" onclick="switchRelayMode('chat')">
+        多轮对话 (保留上下文)
       </button>
-      <button class="studio-tab" id="tab-single" onclick="switchRelayMode('single')">
-        ⚡ 单轮直连模式 (每次独立请求)
+      <button type="button" class="studio-tab" id="tab-single" onclick="switchRelayMode('single')">
+        单轮直连 (每次独立请求)
       </button>
     </div>
 
     <!-- Custom System Prompt Box -->
     <div class="sys-prompt-box">
       <div class="sys-prompt-header">
-        <span>自定义系统提示词 (System Prompt / System Instruction)</span>
-        <div style="display:flex;gap:0.4rem;">
+        <span>系统提示词 (System Prompt)</span>
+        <div class="row-actions">
           <button type="button" class="btn-action" onclick="resetSystemPrompt()">恢复默认</button>
-          <button type="button" class="btn-action" onclick="clearSystemPrompt()">清空提示词</button>
+          <button type="button" class="btn-action" onclick="clearSystemPrompt()">清空</button>
         </div>
       </div>
       <textarea
         id="system-prompt-input"
         class="studio-textarea"
         rows="3"
-        placeholder="在此输入自定义系统提示词（例如角色设定、输出格式规范、翻译准则等，留空则不附带系统指令）..."
+        placeholder="输入自定义系统提示词（留空则不附带系统指令）…"
       ></textarea>
     </div>
 
@@ -665,53 +670,53 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
           <div class="pulse-dot" id="pulse-dot"></div>
           <span id="status-title">系统待命</span>
         </div>
-        <div style="display:flex;gap:0.45rem;align-items:center;">
-          <button class="btn-action" id="clear-chat-btn" onclick="clearConversation()">🗑️ 清空对话</button>
-          <button class="btn-action" onclick="copyLatestReply()">📋 复制最新回复</button>
-          <button class="btn-danger-sm" id="stop-btn" onclick="stopRelay()" disabled>⏹ 立即停止</button>
+        <div class="row-actions">
+          <button type="button" class="btn-action" id="clear-chat-btn" onclick="clearConversation()">清空对话</button>
+          <button type="button" class="btn-action" onclick="copyLatestReply()">复制最新回复</button>
+          <button type="button" class="btn-danger-sm" id="stop-btn" onclick="stopRelay()" disabled>停止</button>
         </div>
       </div>
 
       <!-- Multi-turn Chat History View -->
       <div id="chat-view">
         <div class="chat-history" id="chat-history">
-          <div class="chat-empty">暂无对话记录。在下方输入内容开始多轮对话（支持 Ctrl+Enter / Cmd+Enter 发送）。</div>
+          <div class="chat-empty">暂无对话记录。在下方输入内容开始多轮对话（Cmd/Ctrl + Enter 发送）。</div>
         </div>
       </div>
 
       <!-- Single-turn Output View -->
-      <div id="single-view" style="display:none;">
-        <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.4rem;font-weight:600;">
-          单轮响应输出（不携带历史上下文，仅发送当前 System Prompt + 下方输入）：
+      <div id="single-view" class="hidden">
+        <div class="single-view-hint">
+          单轮响应输出（不携带历史上下文，仅发送当前 System Prompt 与下方输入）
         </div>
-        <div class="single-output-box" id="single-output">等待发送单轮请求...</div>
+        <div class="single-output-box" id="single-output">等待发送单轮请求…</div>
       </div>
 
       <!-- User Prompt Input -->
       <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:var(--text-muted);margin-bottom:0.35rem;font-weight:600;">
-          <span id="prompt-label">输入对话消息</span>
-          <span>快捷键: <code>Cmd/Ctrl + Enter</code> 发送</span>
+        <div class="prompt-head">
+          <span id="prompt-label">输入多轮对话消息</span>
+          <span><code>Cmd/Ctrl + Enter</code> 发送</span>
         </div>
         <textarea
           id="user-prompt-input"
           class="studio-textarea"
           rows="4"
-          placeholder="在此输入你的问题、指令或待处理文本..."
+          placeholder="输入问题、指令或待处理文本…"
         ></textarea>
         <div class="input-actions-row">
-          <button class="run-btn" id="send-btn" onclick="sendRelayRequest()">🚀 发送请求</button>
+          <button type="button" class="btn btn-accent send-btn" id="send-btn" onclick="sendRelayRequest()">发送对话</button>
         </div>
       </div>
     </div>
-  </div>
+  </main>
 
   <div class="toast hidden" id="toast"></div>
 
   <script>
-    let relayMode = "chat"; // 'chat' | 'single'
+    let relayMode = "chat";
     let defaultSystemPrompt = "";
-    let chatMessages = []; // [{{ role: 'user' | 'model', content: '...' }}]
+    let chatMessages = [];
     let latestSingleOutput = "";
     let isStreaming = false;
     let activeAbortCtrl = null;
@@ -736,13 +741,13 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
       relayMode = mode;
       document.getElementById("tab-chat").classList.toggle("active", mode === "chat");
       document.getElementById("tab-single").classList.toggle("active", mode === "single");
-      document.getElementById("chat-view").style.display = mode === "chat" ? "block" : "none";
-      document.getElementById("single-view").style.display = mode === "single" ? "block" : "none";
-      document.getElementById("clear-chat-btn").style.display = mode === "chat" ? "inline-block" : "none";
+      document.getElementById("chat-view").classList.toggle("hidden", mode !== "chat");
+      document.getElementById("single-view").classList.toggle("hidden", mode !== "single");
+      document.getElementById("clear-chat-btn").classList.toggle("hidden", mode !== "chat");
       document.getElementById("prompt-label").textContent =
         mode === "chat" ? "输入多轮对话消息" : "输入单轮独立指令 / 文本";
       document.getElementById("send-btn").textContent =
-        mode === "chat" ? "🚀 发送对话" : "⚡ 执行单轮生成";
+        mode === "chat" ? "发送对话" : "执行单轮生成";
     }}
 
     function resetSystemPrompt() {{
@@ -759,21 +764,21 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
       const box = document.getElementById("chat-history");
       if (!chatMessages.length) {{
         box.innerHTML =
-          '<div class="chat-empty">暂无对话记录。在下方输入内容开始多轮对话（支持 Ctrl+Enter / Cmd+Enter 发送）。</div>';
+          '<div class="chat-empty">暂无对话记录。在下方输入内容开始多轮对话（Cmd/Ctrl + Enter 发送）。</div>';
         return;
       }}
       box.innerHTML = chatMessages
         .map((m, idx) => {{
           const isUser = m.role === "user";
-          const roleLabel = isUser ? "👤 你 (User)" : "✨ Gemini";
+          const roleLabel = isUser ? "你" : "Gemini";
           const cls = isUser ? "msg-item msg-user" : "msg-item msg-model";
           return `
             <div class="${{cls}}">
               <div class="msg-meta">
                 <span>${{roleLabel}}</span>
-                <div style="display:flex;gap:0.35rem;">
-                  <button class="btn-action" onclick="copyMessageAt(${{idx}})">复制</button>
-                  <button class="btn-action" onclick="deleteMessageAt(${{idx}})">删除</button>
+                <div class="row-actions">
+                  <button type="button" class="btn-action" onclick="copyMessageAt(${{idx}})">复制</button>
+                  <button type="button" class="btn-action destructive" onclick="deleteMessageAt(${{idx}})">删除</button>
                 </div>
               </div>
               <div class="msg-text" id="msg-text-${{idx}}">${{escapeHtml(m.content)}}</div>
@@ -787,7 +792,7 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
     function copyMessageAt(idx) {{
       const item = chatMessages[idx];
       if (!item) return;
-      navigator.clipboard.writeText(item.content || "").then(() => showToast("已复制该条消息 ✓"));
+      navigator.clipboard.writeText(item.content || "").then(() => showToast("已复制该条消息"));
     }}
 
     function deleteMessageAt(idx) {{
@@ -800,7 +805,7 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
       if (isStreaming) return;
       chatMessages = [];
       latestSingleOutput = "";
-      document.getElementById("single-output").textContent = "等待发送单轮请求...";
+      document.getElementById("single-output").textContent = "等待发送单轮请求…";
       renderChatHistory();
       document.getElementById("status-title").textContent = "已清空对话上下文";
     }}
@@ -821,7 +826,7 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
         showToast("暂无可复制的回复内容");
         return;
       }}
-      navigator.clipboard.writeText(text).then(() => showToast("最新回复已复制 ✓"));
+      navigator.clipboard.writeText(text).then(() => showToast("已复制最新回复"));
     }}
 
     function setStreamingUI(running) {{
@@ -829,11 +834,7 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
       document.getElementById("send-btn").disabled = running;
       document.getElementById("stop-btn").disabled = !running;
       const dot = document.getElementById("pulse-dot");
-      if (running) {{
-        dot.classList.add("live");
-      }} else {{
-        dot.classList.remove("live");
-      }}
+      dot.classList.toggle("live", running);
     }}
 
     async function loadRelayMeta() {{
@@ -850,14 +851,14 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
         const statusEl = document.getElementById("keys-status-text");
         if (Array.isArray(data.keys) && data.keys.length > 0) {{
           statusEl.innerHTML =
-            `🔑 已加载 <strong>${{data.keys.length}}</strong> 个密钥: ` +
+            `已加载 <strong>${{data.keys.length}}</strong> 个密钥: ` +
             data.keys.map((k) => `<code>${{k.name}}</code> (${{k.masked}})`).join(" · ");
           keySelect.innerHTML =
-            `<option value="auto">🔄 自动轮询与故障切换 (${{data.keys.length}} Keys)</option>` +
+            `<option value="auto">自动轮询与故障切换 (${{data.keys.length}} Keys)</option>` +
             data.keys.map((k) => `<option value="${{k.name}}">${{k.name}} (${{k.masked}})</option>`).join("");
         }} else {{
           statusEl.innerHTML =
-            `<span style="color:#fb7185;">⚠️ 未检测到有效密钥，请在项目 keys/ 目录下填入 Gemini1.key / gemini2.key</span>`;
+            `<span class="text-danger">未检测到有效密钥，请在项目 keys/ 目录下填入 Gemini1.key / gemini2.key</span>`;
         }}
       }} catch (e) {{
         console.error(e);
@@ -922,7 +923,7 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
             errDetail = errJson.detail || errJson.error || errDetail;
           }} catch (_) {{}}
           showToast(errDetail);
-          document.getElementById("status-title").textContent = `❌ ${{errDetail}}`;
+          document.getElementById("status-title").textContent = `错误: ${{errDetail}}`;
           if (relayMode === "chat" && modelMsgIndex >= 0 && !chatMessages[modelMsgIndex].content) {{
             chatMessages.splice(modelMsgIndex, 1);
             renderChatHistory();
@@ -964,21 +965,21 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
                   document.getElementById("single-output").textContent = latestSingleOutput;
                 }}
               }} else if (t === "error") {{
-                document.getElementById("status-title").textContent = `❌ ${{ev.error}}`;
+                document.getElementById("status-title").textContent = `错误: ${{ev.error}}`;
                 showToast(ev.error);
               }} else if (t === "stopped") {{
-                document.getElementById("status-title").textContent = "⏹ 已手动停止生成";
+                document.getElementById("status-title").textContent = "已手动停止生成";
               }} else if (t === "done") {{
-                document.getElementById("status-title").textContent = `✓ 生成完成 (Key: ${{ev.key || "auto"}})`;
+                document.getElementById("status-title").textContent = `生成完成 (Key: ${{ev.key || "auto"}})`;
               }}
             }} catch (_) {{}}
           }}
         }}
       }} catch (err) {{
         if (err.name === "AbortError") {{
-          document.getElementById("status-title").textContent = "⏹ 已手动停止生成";
+          document.getElementById("status-title").textContent = "已手动停止生成";
         }} else {{
-          document.getElementById("status-title").textContent = `❌ 网络或流异常: ${{err.message}}`;
+          document.getElementById("status-title").textContent = `网络或流异常: ${{err.message}}`;
         }}
       }} finally {{
         setStreamingUI(false);
@@ -1013,16 +1014,8 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
 
     function updateQuickModelButtons() {{
       const cur = document.getElementById("model-select").value;
-      const b35 = document.getElementById("quick-35fl");
-      const b31 = document.getElementById("quick-31fl");
-      if (b35) {{
-        b35.style.borderColor = cur === "gemini-3.5-flash-lite" ? "rgba(56,189,248,0.6)" : "";
-        b35.style.color = cur === "gemini-3.5-flash-lite" ? "#38bdf8" : "";
-      }}
-      if (b31) {{
-        b31.style.borderColor = cur === "gemini-3.1-flash-lite" ? "rgba(56,189,248,0.6)" : "";
-        b31.style.color = cur === "gemini-3.1-flash-lite" ? "#38bdf8" : "";
-      }}
+      document.getElementById("quick-35fl")?.classList.toggle("is-active", cur === "gemini-3.5-flash-lite");
+      document.getElementById("quick-31fl")?.classList.toggle("is-active", cur === "gemini-3.1-flash-lite");
     }}
 
     function setModelQuick(modelId) {{
