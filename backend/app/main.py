@@ -12,6 +12,7 @@ from .apps import (
     immich_photos,
     mac_ai_assistant,
     mac_video_transcode,
+    midnight_cinema,
     music_stream,
     smart_home_hub,
     vaultwarden,
@@ -54,6 +55,7 @@ app.include_router(mac_video_transcode.router)
 app.include_router(gitea_git.router)
 app.include_router(vaultwarden.router)
 app.include_router(wireguard_panel.router)
+app.include_router(midnight_cinema.router)
 
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

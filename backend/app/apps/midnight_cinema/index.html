@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .cin-shell { max-width: 980px; padding-top: 1.5rem; }
+    .player-card { padding: 1rem; margin-bottom: 1.25rem; }
+    .video-box {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 12px;
+      display: block;
+    }
+    .player-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+    }
+    .search-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-bottom: 0.85rem;
+    }
+    .search-input {
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.45rem 0.8rem;
+      color: var(--text-main);
+      font-size: 0.86rem;
+      min-width: 240px;
+      outline: none;
+    }
+    .search-input:focus { background: var(--bg-card); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .media-btn {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      text-align: left;
+      cursor: pointer;
+    }
+    .media-btn:hover { background: var(--fill-soft); }
+    .media-btn.active { background: var(--accent-soft); }
+    .media-main { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+    .media-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .media-sub { font-size: 0.78rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell cin-shell">
+    <h1 class="large-title">__SERVICE_NAME__</h1>
+
+    <section class="card player-card hidden" id="player-card">
+      <video id="video-el" class="video-box" controls playsinline preload="metadata"></video>
+      <div class="player-meta">
+        <strong id="now-title"></strong>
+        <span class="secondary" id="now-sub-info">HTTP Range Direct Play</span>
+      </div>
+    </section>
+
+    <div class="search-row">
+      <span class="secondary" id="media-dir-label">NVMe 本地直流片库</span>
+      <input type="search" id="cinema-search" class="search-input" placeholder="搜索影片或目录" oninput="loadLibrary()" />
+    </div>
+
+    <div class="list-group" id="media-list">
+      <div class="list-row list-empty">正在读取片库…</div>
+    </div>
+  </main>
+
+  <script>
+    let items = [];
+    let activeItem = null;
+    let lastSavedSec = 0;
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function fmtTime(sec) {
+      if (!sec || sec < 1) return "";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    async function loadLibrary() {
+      const q = document.getElementById("cinema-search").value.trim();
+      const res = await fetch(`/api/cinema/library?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      items = data.items || [];
+      document.getElementById("media-dir-label").textContent = `片库目录：${data.media_dir}`;
+
+      const list = document.getElementById("media-list");
+      if (!items.length) {
+        list.innerHTML = '<div class="list-row list-empty">目录暂无视频文件（支持 mp4 / mov / m4v / webm / mkv 及同名字幕 vtt / srt）</div>';
+        return;
+      }
+      list.innerHTML = items.map((it, idx) => {
+        const prog = it.position_sec > 5 ? ` · 已播至 ${fmtTime(it.position_sec)}` : "";
+        const subTag = it.subtitles.length ? ` · 外挂字幕 ${it.subtitles.length}` : "";
+        return `
+          <button type="button" class="list-row media-btn ${activeItem && activeItem.rel_path === it.rel_path ? "active" : ""}" onclick="playItem(${idx})">
+            <div class="media-main">
+              <span class="media-title">${esc(it.title)}</span>
+              <span class="media-sub">${esc(it.folder)} · ${esc(it.ext.toUpperCase())}${subTag}${prog}</span>
+            </div>
+            <span class="secondary">${it.size_mb} MB</span>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function playItem(idx) {
+      const it = items[idx];
+      if (!it) return;
+      activeItem = it;
+      lastSavedSec = it.position_sec || 0;
+
+      const card = document.getElementById("player-card");
+      card.classList.remove("hidden");
+      document.getElementById("now-title").textContent = it.title;
+      document.getElementById("now-sub-info").textContent =
+        `${it.ext.toUpperCase()} · ${it.size_mb} MB${it.subtitles.length ? " · 已加载外挂字幕" : ""}`;
+
+      const video = document.getElementById("video-el");
+      video.innerHTML = "";
+      video.src = `/api/cinema/stream?path=${encodeURIComponent(it.rel_path)}`;
+      (it.subtitles || []).forEach((subPath, i) => {
+        const tr = document.createElement("track");
+        tr.kind = "subtitles";
+        tr.label = `字幕 ${i + 1}`;
+        tr.src = `/api/cinema/subtitle?path=${encodeURIComponent(subPath)}`;
+        if (i === 0) tr.default = true;
+        video.appendChild(tr);
+      });
+
+      video.onloadedmetadata = () => {
+        if (it.position_sec > 5 && (!video.duration || it.position_sec < video.duration - 10)) {
+          video.currentTime = it.position_sec;
+        }
+        video.play().catch(() => {});
+      };
+      loadLibrary();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    const videoEl = document.getElementById("video-el");
+    videoEl.addEventListener("timeupdate", () => {
+      if (!activeItem) return;
+      if (Math.abs(videoEl.currentTime - lastSavedSec) < 8) return;
+      lastSavedSec = videoEl.currentTime;
+      fetch("/api/cinema/progress", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rel_path: activeItem.rel_path,
+          position_sec: videoEl.currentTime,
+          duration_sec: videoEl.duration || 0,
+        }),
+      }).catch(() => {});
+    });
+
+    loadLibrary();
+  </script>
+</body>
+</html>
