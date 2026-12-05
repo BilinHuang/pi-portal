@@ -175,6 +175,17 @@ def seed():
             dict(slug="cwam", name="CWAM 追踪", description="成绩变化与考试检查窗口", icon="📈",
                  tier="15+", target_url="/apps/cwam", open_in_new_tab=False, status="active", sort_order=3),
             {
+                "slug": "pi-power-console",
+                "name": "Pi 按需唤醒控制",
+                "description": "配置各服务空闲自动下线时长（默认 10m）与 systemd-socket-proxyd 单元。",
+                "icon": "⚡",
+                "tier": "15+",
+                "target_url": "/apps/pi-power-console",
+                "open_in_new_tab": False,
+                "status": "active",
+                "sort_order": 4,
+            },
+            {
                 "slug": "wireguard-panel",
                 "name": "网络隧道",
                 "description": "Cloudflare 隧道与防火墙配置。",

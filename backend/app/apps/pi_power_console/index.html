@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .pwr-shell { max-width: 960px; padding-top: 1.5rem; }
+    .global-grid { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 0.75rem; align-items: end; }
+    @media (max-width: 720px) { .global-grid { grid-template-columns: 1fr; } }
+    .field label { display: block; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.3rem; font-weight: 500; }
+    .field input {
+      width: 100%;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.5rem 0.75rem;
+      color: var(--text-main);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .field input:focus { background: var(--bg-card); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .svc-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      padding: 0.8rem 1rem;
+    }
+    .svc-main { display: flex; flex-direction: column; gap: 0.15rem; }
+    .svc-controls { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .mini-input {
+      width: 74px;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 0.28rem 0.5rem;
+      color: var(--text-main);
+      font-size: 0.82rem;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+    }
+    .mini-input:focus { background: var(--bg-card); border-color: var(--accent); }
+    .unit-pre {
+      background: var(--bg-inset);
+      border-radius: 10px;
+      padding: 0.75rem 0.9rem;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.78rem;
+      white-space: pre-wrap;
+      margin-bottom: 0.85rem;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell pwr-shell">
+    <h1 class="large-title">__SERVICE_NAME__</h1>
+    <p class="group-footnote" style="margin-top:-0.5rem;margin-bottom:1.1rem;" id="proxyd-meta">
+      仅保留 pi-dashboard 与 cloudflared 常驻 · 其余服务经 systemd-socket-proxyd 按需唤醒、空闲自动下线
+    </p>
+
+    <section class="card">
+      <div class="global-grid">
+        <div class="field">
+          <label for="g-idle">全局空闲自动下线时长（如 30s / 5m / 10m / 30m）</label>
+          <input type="text" id="g-idle" value="10m" />
+        </div>
+        <div class="field">
+          <label for="g-timeout">冷启动反代等待超时（秒）</label>
+          <input type="number" id="g-timeout" value="18" min="5" max="60" />
+        </div>
+        <button type="button" class="btn btn-outline" onclick="applyGlobal()">应用全局时长</button>
+        <button type="button" class="btn btn-accent" onclick="exportUnits()">导出全部 systemd 单元</button>
+      </div>
+    </section>
+
+    <h2 class="group-title">按需唤醒层（空闲自动归零内存）</h2>
+    <p class="group-footnote">Socket 监听中且主进程未启动时显示为「待机（按需唤醒）」，TCP 串流/下载期间绝不误杀。</p>
+    <div class="list-group" id="ondemand-list"></div>
+
+    <h2 class="group-title">最低常驻层（不可睡）</h2>
+    <div class="list-group" id="resident-list"></div>
+
+    <h2 class="group-title">定时触发层（systemd.timer · 用完即退）</h2>
+    <div class="list-group" id="timer-list"></div>
+  </main>
+
+  <div class="modal-backdrop hidden" id="units-modal" onclick="if(event.target===this) closeUnits()">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="units-title">systemd 单元预览</h3>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeUnits()">✕</button>
+      </div>
+      <div id="units-body"></div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    function esc(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2500);
+    }
+
+    function badgeClass(state) {
+      if (state === "active") return "status-tag-active";
+      if (state === "standby") return "status-tag-standby";
+      return "status-tag-offline";
+    }
+
+    async function loadState() {
+      const res = await fetch("/api/pi-power/state");
+      const data = await res.json();
+      document.getElementById("g-idle").value = data.default_idle_time || "10m";
+      document.getElementById("g-timeout").value = data.cold_start_timeout_sec || 18;
+      document.getElementById("proxyd-meta").textContent =
+        `systemd-socket-proxyd: ${data.proxyd_path} · 单元导出目录: ${data.units_out_dir}`;
+
+      document.getElementById("ondemand-list").innerHTML = (data.on_demand_services || []).map((s) => `
+        <div class="svc-row">
+          <div class="svc-main">
+            <strong>${esc(s.label)}</strong>
+            <span class="secondary"><code>${esc(s.unit)}.service</code> · 真实端口 ${s.backend_port} ← 唤醒端口 ${s.wake_port}</span>
+          </div>
+          <div class="svc-controls">
+            <span class="status-tag ${badgeClass(s.runtime.state)}">${esc(s.runtime.label)}</span>
+            <input class="mini-input" id="idle-${s.id}" value="${esc(s.idle_time)}" title="空闲下线时长" />
+            <input class="mini-input" id="bport-${s.id}" type="number" value="${s.backend_port}" title="真实端口" />
+            <input class="mini-input" id="wport-${s.id}" type="number" value="${s.wake_port}" title="唤醒端口" />
+            <button type="button" class="btn-action" onclick="saveSvc('${s.id}')">保存</button>
+            <button type="button" class="btn-action" onclick="previewUnits('${s.id}', '${esc(s.label)}')">查看单元</button>
+            <button type="button" class="btn-action" onclick="wakeSvc('${s.id}')">测试唤醒</button>
+          </div>
+        </div>
+      `).join("");
+
+      document.getElementById("resident-list").innerHTML = (data.resident_services || []).map((r) => `
+        <div class="list-row">
+          <span>${esc(r.label)} <code class="secondary">${esc(r.unit)}.service</code></span>
+          <span class="status-tag ${r.active === "active" ? "status-tag-active" : "status-tag-offline"}">${esc(r.active)}</span>
+        </div>
+      `).join("");
+
+      document.getElementById("timer-list").innerHTML = (data.timer_services || []).map((t) => `
+        <div class="list-row">
+          <span>${esc(t.label)} <code class="secondary">${esc(t.unit)}</code></span>
+          <span class="status-tag ${t.active === "active" ? "status-tag-active" : "status-tag-disabled"}">${esc(t.active)}</span>
+        </div>
+      `).join("");
+    }
+
+    async function applyGlobal() {
+      const res = await fetch("/api/pi-power/global", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          default_idle_time: document.getElementById("g-idle").value.trim(),
+          cold_start_timeout_sec: parseInt(document.getElementById("g-timeout").value, 10) || 18,
+        }),
+      });
+      if (!res.ok) return toast((await res.json()).detail || "保存失败");
+      toast("全局空闲时长已更新");
+      loadState();
+    }
+
+    async function saveSvc(id) {
+      const res = await fetch(`/api/pi-power/services/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idle_time: document.getElementById(`idle-${id}`).value.trim(),
+          backend_port: parseInt(document.getElementById(`bport-${id}`).value, 10),
+          wake_port: parseInt(document.getElementById(`wport-${id}`).value, 10),
+        }),
+      });
+      if (!res.ok) return toast((await res.json()).detail || "保存失败");
+      toast("已保存服务空闲配置");
+      loadState();
+    }
+
+    async function previewUnits(id, label) {
+      const res = await fetch(`/api/pi-power/services/${id}/units`);
+      const data = await res.json();
+      document.getElementById("units-title").textContent = `${label} — systemd 单元`;
+      document.getElementById("units-body").innerHTML = Object.entries(data.units || {}).map(([name, txt]) => `
+        <div class="eyebrow" style="margin-bottom:0.3rem;">/etc/systemd/system/${esc(name)}</div>
+        <div class="unit-pre">${esc(txt)}</div>
+      `).join("");
+      document.getElementById("units-modal").classList.remove("hidden");
+    }
+
+    function closeUnits() { document.getElementById("units-modal").classList.add("hidden"); }
+
+    async function exportUnits() {
+      const res = await fetch("/api/pi-power/generate-units", { method: "POST" });
+      const data = await res.json();
+      toast(`已导出 ${data.files.length} 个 systemd 单元文件，可在 Pi 上运行 apply_units.sh 生效`);
+    }
+
+    async function wakeSvc(id) {
+      toast("正在向唤醒端口发起探测…");
+      const res = await fetch(`/api/pi-power/wake/${id}`, { method: "POST" });
+      const data = await res.json();
+      toast(data.ok ? `唤醒成功 (HTTP ${data.status_code})` : `唤醒未响应: ${data.error}`);
+      loadState();
+    }
+
+    loadState();
+  </script>
+</body>
+</html>

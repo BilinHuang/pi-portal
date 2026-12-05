@@ -91,6 +91,11 @@ SERVICE_STATUS_META = {
         "badge_class": "status-tag-active",
         "is_available": True,
     },
+    "standby": {
+        "label": "待机（按需唤醒）",
+        "badge_class": "status-tag-standby",
+        "is_available": True,
+    },
     "disabled": {
         "label": "已关闭",
         "badge_class": "status-tag-disabled",

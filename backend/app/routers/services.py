@@ -1002,6 +1002,9 @@ def builtin_mini_app(
     if slug == "secret-archive":
         from ..apps.secret_archive import render_page
         return render_page(service, identity)
+    if slug == "pi-power-console":
+        from ..apps.pi_power_console import render_page
+        return render_page(service, identity)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">
