@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .arc-shell { max-width: 1020px; padding-top: 1.5rem; }
+    .arc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .arc-head .large-title { margin-bottom: 0.1rem; }
+    .arc-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-bottom: 1rem;
+    }
+    .arc-toolbar input, .arc-toolbar select {
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.45rem 0.75rem;
+      color: var(--text-main);
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .arc-toolbar input:focus, .arc-toolbar select:focus {
+      background: var(--bg-card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .crumb {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 0.6rem;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+    .entry-main { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+    .entry-name { font-weight: 500; cursor: pointer; color: var(--text-main); background: none; border: none; padding: 0; text-align: left; }
+    .entry-name:hover { color: var(--accent); }
+    .entry-sub { font-size: 0.76rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .preview-pane {
+      background: var(--bg-inset);
+      border-radius: 12px;
+      padding: 1rem 1.2rem;
+      max-height: 68vh;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.75;
+      font-size: 0.92rem;
+    }
+    .pdf-frame {
+      width: 100%;
+      height: 70vh;
+      border: none;
+      border-radius: 12px;
+      background: var(--bg-inset);
+    }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell arc-shell">
+    <div class="arc-head">
+      <div>
+        <h1 class="large-title">__SERVICE_NAME__</h1>
+        <p class="secondary" id="vault-meta">18+ 加密冷数据保险箱 · 支持 rclone crypt 挂载卷</p>
+      </div>
+      <div class="row-actions">
+        <input type="file" id="arc-upload" multiple class="hidden" />
+        <button type="button" class="btn btn-outline" onclick="createFolder()">新建目录</button>
+        <button type="button" class="btn btn-accent" onclick="document.getElementById('arc-upload').click()">上传归档</button>
+      </div>
+    </div>
+
+    <div class="arc-toolbar">
+      <div class="row-actions">
+        <select id="f-tag" onchange="loadDir(currentDir)"><option value="">全部标签</option></select>
+      </div>
+      <input type="search" id="f-q" style="min-width:260px;" placeholder="全文检索文件名、标签与文档正文…" oninput="loadDir(currentDir)" />
+    </div>
+
+    <div class="crumb" id="crumb-bar"></div>
+    <div class="list-group" id="entry-list"></div>
+  </main>
+
+  <div class="modal-backdrop hidden" id="preview-modal" onclick="if(event.target===this) closePreview()">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="pv-title">只读预览</h3>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closePreview()">✕</button>
+      </div>
+      <div id="pv-body"></div>
+      <div class="modal-actions" style="margin-top:0.85rem;justify-content:space-between;align-items:center;">
+        <span class="secondary" id="pv-sha"></span>
+        <a id="pv-download" class="btn btn-accent" download>下载原文件</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    let currentDir = "";
+
+    function esc(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2300);
+    }
+
+    async function loadDir(dir = "") {
+      currentDir = dir;
+      const q = document.getElementById("f-q").value.trim();
+      const tag = document.getElementById("f-tag").value;
+      const res = await fetch(`/api/archive/browse?${new URLSearchParams({ dir, q, tag })}`);
+      const data = await res.json();
+
+      document.getElementById("vault-meta").textContent = `归档卷：${data.vault_dir}`;
+
+      const tagSel = document.getElementById("f-tag");
+      const prevT = tagSel.value;
+      tagSel.innerHTML = '<option value="">全部标签</option>' +
+        (data.all_tags || []).map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+      if ([...tagSel.options].some((o) => o.value === prevT)) tagSel.value = prevT;
+
+      const crumb = document.getElementById("crumb-bar");
+      if (data.search_mode) {
+        crumb.innerHTML = '<span>全局检索结果</span>';
+      } else {
+        const parts = currentDir ? currentDir.split("/") : [];
+        let acc = "";
+        crumb.innerHTML = `<button type="button" class="btn-action" onclick="loadDir('')">根目录</button>` +
+          parts.map((p) => {
+            acc = acc ? `${acc}/${p}` : p;
+            return `/ <button type="button" class="btn-action" onclick="loadDir('${esc(acc)}')">${esc(p)}</button>`;
+          }).join(" ");
+      }
+
+      const list = document.getElementById("entry-list");
+      const entries = data.entries || [];
+      if (!entries.length) {
+        list.innerHTML = '<div class="list-row list-empty">当前目录为空</div>';
+        return;
+      }
+      list.innerHTML = entries.map((e) => {
+        if (e.kind === "dir") {
+          return `
+            <div class="list-row">
+              <button type="button" class="entry-name" onclick="loadDir('${esc(e.rel_path)}')">${esc(e.name)}/</button>
+              <span class="secondary">目录</span>
+            </div>
+          `;
+        }
+        const tagHtml = (e.tags || []).map((t) => `<span class="circle-badge">${esc(t)}</span>`).join(" ");
+        return `
+          <div class="list-row">
+            <div class="entry-main">
+              <button type="button" class="entry-name" onclick="openPreview('${esc(e.rel_path)}')">${esc(e.name)}</button>
+              <span class="entry-sub">${e.size_kb} KB · ${esc(e.mtime.slice(0, 10))} ${tagHtml}</span>
+            </div>
+            <div class="row-actions">
+              ${e.previewable ? `<button type="button" class="btn-action" onclick="openPreview('${esc(e.rel_path)}')">预览</button>` : ""}
+              <button type="button" class="btn-action" onclick="editTags('${esc(e.rel_path)}', '${esc((e.tags || []).join(","))}')">标签</button>
+              <a class="btn-action" href="/api/archive/file?path=${encodeURIComponent(e.rel_path)}&download=1">下载</a>
+              <button type="button" class="btn-action destructive" onclick="delFile('${esc(e.rel_path)}')">删除</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function openPreview(relPath) {
+      const res = await fetch(`/api/archive/preview?path=${encodeURIComponent(relPath)}`);
+      const d = await res.json();
+      document.getElementById("pv-title").textContent = d.name;
+      document.getElementById("pv-sha").textContent = `SHA-256: ${d.sha256}`;
+      document.getElementById("pv-download").href = `/api/archive/file?path=${encodeURIComponent(relPath)}&download=1`;
+      const body = document.getElementById("pv-body");
+      if (d.kind === "pdf") {
+        body.innerHTML = `<iframe class="pdf-frame" src="/api/archive/file?path=${encodeURIComponent(relPath)}"></iframe>`;
+      } else if (d.kind === "markdown" || d.kind === "text") {
+        body.innerHTML = `<div class="preview-pane">${esc(d.content)}</div>`;
+      } else {
+        body.innerHTML = `<div class="preview-pane">此文件类型为二进制归档，请点击右下角「下载原文件」。</div>`;
+      }
+      document.getElementById("preview-modal").classList.remove("hidden");
+    }
+
+    function closePreview() { document.getElementById("preview-modal").classList.add("hidden"); }
+
+    async function createFolder() {
+      const name = prompt("输入新目录名称：");
+      if (!name || !name.trim()) return;
+      await fetch("/api/archive/folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parent: currentDir, name: name.trim() }),
+      });
+      loadDir(currentDir);
+    }
+
+    async function editTags(relPath, cur) {
+      const val = prompt("输入标签（用英文逗号分隔）：", cur);
+      if (val === null) return;
+      await fetch("/api/archive/tags", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rel_path: relPath, tags: val.split(",") }),
+      });
+      loadDir(currentDir);
+    }
+
+    async function delFile(relPath) {
+      if (!confirm("确定永久删除该归档文件吗？")) return;
+      await fetch(`/api/archive/file?path=${encodeURIComponent(relPath)}`, { method: "DELETE" });
+      toast("已删除");
+      loadDir(currentDir);
+    }
+
+    document.getElementById("arc-upload").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const f of files) {
+        await fetch(`/api/archive/upload?dir=${encodeURIComponent(currentDir)}&filename=${encodeURIComponent(f.name)}`, {
+          method: "POST",
+          body: f,
+        });
+      }
+      e.target.value = "";
+      toast(`已归档 ${files.length} 个文件`);
+      loadDir(currentDir);
+    });
+
+    loadDir("");
+  </script>
+</body>
+</html>

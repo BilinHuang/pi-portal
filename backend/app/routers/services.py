@@ -999,6 +999,9 @@ def builtin_mini_app(
     if slug == "midnight-cinema":
         from ..apps.midnight_cinema import render_page
         return render_page(service, identity)
+    if slug == "secret-archive":
+        from ..apps.secret_archive import render_page
+        return render_page(service, identity)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">

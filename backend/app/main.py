@@ -14,6 +14,7 @@ from .apps import (
     mac_video_transcode,
     midnight_cinema,
     music_stream,
+    secret_archive,
     smart_home_hub,
     vaultwarden,
     wireguard_panel,
@@ -56,6 +57,7 @@ app.include_router(gitea_git.router)
 app.include_router(vaultwarden.router)
 app.include_router(wireguard_panel.router)
 app.include_router(midnight_cinema.router)
+app.include_router(secret_archive.router)
 
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
