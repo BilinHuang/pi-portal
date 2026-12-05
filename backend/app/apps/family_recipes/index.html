@@ -16,6 +16,14 @@
       margin-bottom: 1rem;
     }
     .rec-head .large-title { margin-bottom: 0; }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
     .seg-bar {
       display: inline-grid;
       grid-template-columns: 1fr 1fr;
@@ -23,7 +31,6 @@
       background: var(--fill-soft);
       padding: 2px;
       border-radius: 9px;
-      margin-bottom: 1.25rem;
     }
     .seg-bar button {
       border: none;
@@ -40,9 +47,39 @@
       font-weight: 600;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
     }
+    .filter-card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 1rem;
+    }
+    .filter-card input, .filter-card select {
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.42rem 0.75rem;
+      color: var(--text-main);
+      font-size: 0.84rem;
+      outline: none;
+    }
+    .filter-card input:focus, .filter-card select:focus {
+      background: var(--bg-card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .servings-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-left: auto;
+    }
+    .servings-box input { width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
     .recipe-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
       gap: 1rem;
     }
     .recipe-card {
@@ -54,53 +91,59 @@
       flex-direction: column;
       gap: 0.65rem;
     }
+    .recipe-card.selected {
+      box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow-card);
+    }
     .recipe-top {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 0.5rem;
     }
-    .recipe-title { font-size: 1.05rem; font-weight: 600; }
-    .recipe-meta { font-size: 0.78rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-    .ing-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-    .ing-tag {
-      font-size: 0.76rem;
-      background: var(--fill-soft);
-      color: var(--text-main);
-      padding: 0.15rem 0.55rem;
-      border-radius: 999px;
+    .recipe-pick { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600; font-size: 1.02rem; }
+    .macro-row {
+      display: flex;
+      gap: 0.75rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
     }
+    .ing-list {
+      background: var(--bg-inset);
+      border-radius: 10px;
+      padding: 0.55rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+      font-size: 0.83rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .ing-row { display: flex; justify-content: space-between; gap: 0.5rem; }
     .recipe-steps {
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       color: var(--text-muted);
       white-space: pre-wrap;
-      line-height: 1.6;
+      line-height: 1.58;
       flex: 1;
     }
     .recipe-foot {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-top: 0.7rem;
+      padding-top: 0.65rem;
       border-top: 0.5px solid var(--separator);
-      gap: 0.5rem;
     }
-    .shop-add {
-      display: flex;
-      gap: 0.5rem;
-      margin-bottom: 1rem;
-    }
+    .shop-add { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
     .shop-add input {
-      flex: 1;
       background: var(--bg-card);
       border: 1px solid transparent;
       border-radius: var(--radius-ctl);
-      padding: 0.55rem 0.85rem;
+      padding: 0.52rem 0.8rem;
       color: var(--text-main);
       box-shadow: var(--shadow-card);
       outline: none;
     }
-    .shop-add input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .shop-add input.grow { flex: 1; min-width: 180px; }
     .shop-item { display: flex; align-items: center; gap: 0.65rem; cursor: pointer; }
     .shop-item.done span { text-decoration: line-through; color: var(--text-faint); }
     .rec-textarea {
@@ -124,21 +167,44 @@
   <main class="app-shell">
     <div class="rec-head">
       <h1 class="large-title">__SERVICE_NAME__</h1>
-      <button type="button" class="btn btn-accent" onclick="openRecipeModal()">新建菜谱</button>
+      <div class="row-actions">
+        <button type="button" class="btn btn-outline hidden" id="btn-merge-shop" onclick="mergeSelected()">合并所选至采购清单 (0)</button>
+        <button type="button" class="btn btn-accent" onclick="openRecipeModal()">新建菜谱</button>
+      </div>
     </div>
 
-    <div class="seg-bar" role="tablist">
-      <button type="button" id="tab-recipes" class="active" onclick="switchTab('recipes')">菜谱归档</button>
-      <button type="button" id="tab-shopping" onclick="switchTab('shopping')">采购清单</button>
+    <div class="top-bar">
+      <div class="seg-bar" role="tablist">
+        <button type="button" id="tab-recipes" class="active" onclick="switchTab('recipes')">菜谱与备餐</button>
+        <button type="button" id="tab-shopping" onclick="switchTab('shopping')">采购清单</button>
+      </div>
+      <div class="servings-box">
+        <label for="global-servings">备餐份数 / 天数</label>
+        <input type="number" id="global-servings" value="1" min="1" max="14" oninput="renderRecipes()" />
+      </div>
     </div>
 
     <section id="view-recipes">
+      <div class="card filter-card">
+        <input type="search" id="f-query" placeholder="搜索菜名或食材" oninput="loadData()" />
+        <select id="f-cookware" onchange="loadData()">
+          <option value="all">全部器具</option>
+        </select>
+        <select id="f-time" onchange="loadData()">
+          <option value="">不限耗时</option>
+          <option value="15">15 分钟内</option>
+          <option value="30">30 分钟内</option>
+          <option value="60">60 分钟内</option>
+        </select>
+      </div>
       <div class="recipe-grid" id="recipe-grid"></div>
     </section>
 
     <section id="view-shopping" class="hidden">
       <form class="shop-add" id="form-shop">
-        <input type="text" id="shop-input" placeholder="添加采购项，例如：鲜牛奶 1 瓶" required />
+        <input type="text" id="shop-name" class="grow" placeholder="食材名称，例如：鸡胸肉" required />
+        <input type="number" id="shop-amt" style="width:90px" step="0.1" placeholder="用量" />
+        <input type="text" id="shop-unit" style="width:72px" placeholder="单位" value="g" />
         <button type="submit" class="btn btn-accent">添加</button>
         <button type="button" class="btn btn-outline" onclick="clearDone()">清除已完成</button>
       </form>
@@ -160,21 +226,41 @@
         </div>
         <div class="reg-row-2">
           <div class="form-group">
-            <label for="rec-cat">分类</label>
-            <input type="text" id="rec-cat" value="家常菜" />
+            <label for="rec-cookware">烹饪器具</label>
+            <select id="rec-cookware" class="reg-select">
+              <option value="平底锅">平底锅</option>
+              <option value="电饭煲">电饭煲</option>
+              <option value="烤箱">烤箱</option>
+              <option value="空气炸锅">空气炸锅</option>
+              <option value="炖锅">炖锅</option>
+            </select>
           </div>
           <div class="form-group">
             <label for="rec-min">耗时（分钟）</label>
             <input type="number" id="rec-min" value="20" min="1" />
           </div>
         </div>
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="rec-kcal">单份热量 (kcal)</label>
+            <input type="number" id="rec-kcal" value="450" min="0" />
+          </div>
+          <div class="form-group">
+            <label for="rec-pro">单份蛋白质 (g)</label>
+            <input type="number" id="rec-pro" value="35" min="0" />
+          </div>
+        </div>
         <div class="form-group">
-          <label for="rec-ings">食材（每行一项）</label>
-          <textarea id="rec-ings" class="rec-textarea" rows="3" placeholder="鸡蛋 3 个&#10;番茄 2 个"></textarea>
+          <label for="rec-base">基准份数</label>
+          <input type="number" id="rec-base" value="1" min="1" />
+        </div>
+        <div class="form-group">
+          <label for="rec-ings">食材生重（每行格式：食材名 用量 单位，如：鸡胸肉 200 g）</label>
+          <textarea id="rec-ings" class="rec-textarea" rows="4" placeholder="鸡胸肉 200 g&#10;西兰花 150 g"></textarea>
         </div>
         <div class="form-group">
           <label for="rec-steps">步骤</label>
-          <textarea id="rec-steps" class="rec-textarea" rows="4" placeholder="1. …"></textarea>
+          <textarea id="rec-steps" class="rec-textarea" rows="3"></textarea>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" onclick="closeRecipeModal()">取消</button>
@@ -187,7 +273,8 @@
   <div class="toast hidden" id="toast"></div>
 
   <script>
-    let store = { recipes: [], shopping: [] };
+    let store = { cookwares: [], recipes: [], shopping: [] };
+    const selectedIds = new Set();
 
     function esc(s) {
       return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -197,7 +284,13 @@
       t.textContent = msg;
       t.classList.remove("hidden");
       clearTimeout(window.__t);
-      window.__t = setTimeout(() => t.classList.add("hidden"), 2200);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2300);
+    }
+    function getServings() {
+      return Math.max(1, parseFloat(document.getElementById("global-servings").value) || 1);
+    }
+    function fmtAmt(v) {
+      return Number.isInteger(v) ? String(v) : v.toFixed(1).replace(/\.0$/, "");
     }
 
     function switchTab(tab) {
@@ -207,36 +300,81 @@
       document.getElementById("view-shopping").classList.toggle("hidden", tab !== "shopping");
     }
 
+    function updateMergeButton() {
+      const btn = document.getElementById("btn-merge-shop");
+      btn.classList.toggle("hidden", selectedIds.size === 0);
+      btn.textContent = `合并所选至采购清单 (${selectedIds.size})`;
+    }
+
+    function toggleSelect(id, checked) {
+      if (checked) selectedIds.add(id);
+      else selectedIds.delete(id);
+      updateMergeButton();
+      renderRecipes();
+    }
+
     async function loadData() {
-      const res = await fetch("/api/recipes/data");
+      const cw = document.getElementById("f-cookware").value || "all";
+      const mt = document.getElementById("f-time").value;
+      const q = document.getElementById("f-query").value.trim();
+      const params = new URLSearchParams({ cookware: cw, q });
+      if (mt) params.set("max_minutes", mt);
+      const res = await fetch(`/api/recipes/data?${params}`);
       store = await res.json();
+
+      const sel = document.getElementById("f-cookware");
+      const prev = sel.value;
+      sel.innerHTML = '<option value="all">全部器具</option>' +
+        (store.cookwares || []).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+
       renderRecipes();
       renderShopping();
     }
 
     function renderRecipes() {
+      const servings = getServings();
       const grid = document.getElementById("recipe-grid");
       if (!store.recipes.length) {
-        grid.innerHTML = '<div class="card text-muted">暂无菜谱，点击右上角「新建菜谱」添加。</div>';
+        grid.innerHTML = '<div class="card text-muted" style="grid-column:1/-1;text-align:center;">未匹配到菜谱</div>';
         return;
       }
-      grid.innerHTML = store.recipes.map((r) => `
-        <div class="recipe-card">
-          <div class="recipe-top">
-            <div class="recipe-title">${esc(r.title)}</div>
-            <span class="circle-badge">${esc(r.category)} · ${r.prep_minutes} 分钟</span>
-          </div>
-          <div class="ing-tags">${(r.ingredients || []).map((i) => `<span class="ing-tag">${esc(i)}</span>`).join("")}</div>
-          <div class="recipe-steps">${esc(r.steps)}</div>
-          <div class="recipe-foot">
-            <button type="button" class="btn-action" onclick="addToShop('${r.id}')">食材加入采购</button>
-            <div class="row-actions">
-              <button type="button" class="btn-action" onclick="editRecipe('${r.id}')">编辑</button>
-              <button type="button" class="btn-action destructive" onclick="delRecipe('${r.id}')">删除</button>
+      grid.innerHTML = store.recipes.map((r) => {
+        const ratio = servings / Math.max(1, r.base_servings || 1);
+        const picked = selectedIds.has(r.id);
+        return `
+          <div class="recipe-card ${picked ? "selected" : ""}">
+            <div class="recipe-top">
+              <label class="recipe-pick">
+                <input type="checkbox" ${picked ? "checked" : ""} onchange="toggleSelect('${r.id}', this.checked)" />
+                <span>${esc(r.title)}</span>
+              </label>
+              <span class="circle-badge">${esc(r.cookware)} · ${r.prep_minutes} 分</span>
+            </div>
+            <div class="macro-row">
+              <span>单份 ${r.calories_per_serving || 0} kcal</span>
+              <span>蛋白质 ${r.protein_per_serving || 0} g</span>
+              <span>当前按 ${servings} 份换算</span>
+            </div>
+            <div class="ing-list">
+              ${(r.ingredients || []).map((i) => `
+                <div class="ing-row">
+                  <span>${esc(i.name)}</span>
+                  <strong>${fmtAmt((i.amount || 0) * ratio)} ${esc(i.unit)}</strong>
+                </div>
+              `).join("")}
+            </div>
+            <div class="recipe-steps">${esc(r.steps)}</div>
+            <div class="recipe-foot">
+              <button type="button" class="btn-action" onclick="mergeOne('${r.id}')">按 ${servings} 份加入采购</button>
+              <div class="row-actions">
+                <button type="button" class="btn-action" onclick="editRecipe('${r.id}')">编辑</button>
+                <button type="button" class="btn-action destructive" onclick="delRecipe('${r.id}')">删除</button>
+              </div>
             </div>
           </div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     function renderShopping() {
@@ -249,11 +387,37 @@
         <div class="list-row">
           <label class="shop-item ${it.done ? "done" : ""}">
             <input type="checkbox" ${it.done ? "checked" : ""} onchange="toggleShop('${it.id}', this.checked)" />
-            <span>${esc(it.name)}</span>
+            <span>${esc(it.name)}${it.amount ? ` · ${fmtAmt(it.amount)} ${esc(it.unit)}` : ""}</span>
           </label>
           <button type="button" class="btn-action destructive" onclick="delShop('${it.id}')">删除</button>
         </div>
       `).join("");
+    }
+
+    async function mergeOne(id) {
+      await fetch("/api/recipes/merge-shopping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selections: [{ recipe_id: id, servings: getServings() }] }),
+      });
+      toast("已合并食材至采购清单");
+      loadData();
+    }
+
+    async function mergeSelected() {
+      const servings = getServings();
+      const selections = [...selectedIds].map((id) => ({ recipe_id: id, servings }));
+      const res = await fetch("/api/recipes/merge-shopping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selections }),
+      });
+      const d = await res.json();
+      selectedIds.clear();
+      updateMergeButton();
+      toast(`已合并 ${d.merged_count} 种同类食材`);
+      switchTab("shopping");
+      loadData();
     }
 
     function openRecipeModal() {
@@ -269,26 +433,31 @@
       document.getElementById("rec-id").value = r.id;
       document.getElementById("modal-rec-title").textContent = "编辑菜谱";
       document.getElementById("rec-title").value = r.title;
-      document.getElementById("rec-cat").value = r.category;
+      document.getElementById("rec-cookware").value = r.cookware || "平底锅";
       document.getElementById("rec-min").value = r.prep_minutes;
-      document.getElementById("rec-ings").value = (r.ingredients || []).join("\n");
+      document.getElementById("rec-base").value = r.base_servings || 1;
+      document.getElementById("rec-kcal").value = r.calories_per_serving || 0;
+      document.getElementById("rec-pro").value = r.protein_per_serving || 0;
+      document.getElementById("rec-ings").value = (r.ingredients || []).map((i) => `${i.name} ${i.amount} ${i.unit}`).join("\n");
       document.getElementById("rec-steps").value = r.steps || "";
       document.getElementById("modal-recipe").classList.remove("hidden");
     }
 
     function closeRecipeModal() { document.getElementById("modal-recipe").classList.add("hidden"); }
 
+    function parseIngredients(text) {
+      return text.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+        const m = line.match(/^(.+?)\s+([0-9]+(?:\.[0-9]+)?)\s*(\S*)$/);
+        if (m) return { name: m[1].trim(), amount: parseFloat(m[2]), unit: m[3] || "g" };
+        return { name: line, amount: 1, unit: "份" };
+      });
+    }
+
     async function delRecipe(id) {
       if (!confirm("确定删除该菜谱吗？")) return;
       await fetch(`/api/recipes/${id}`, { method: "DELETE" });
-      toast("已删除");
-      loadData();
-    }
-
-    async function addToShop(id) {
-      const res = await fetch(`/api/recipes/${id}/to-shopping`, { method: "POST" });
-      const data = await res.json();
-      toast(`已加入 ${data.added} 项食材到采购清单`);
+      selectedIds.delete(id);
+      updateMergeButton();
       loadData();
     }
 
@@ -300,26 +469,20 @@
       });
       loadData();
     }
-
-    async function delShop(id) {
-      await fetch(`/api/recipes/shopping/${id}`, { method: "DELETE" });
-      loadData();
-    }
-
-    async function clearDone() {
-      await fetch("/api/recipes/shopping/clear-done", { method: "POST" });
-      toast("已清理完成项");
-      loadData();
-    }
+    async function delShop(id) { await fetch(`/api/recipes/shopping/${id}`, { method: "DELETE" }); loadData(); }
+    async function clearDone() { await fetch("/api/recipes/shopping/clear-done", { method: "POST" }); loadData(); }
 
     document.getElementById("form-recipe").addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = document.getElementById("rec-id").value;
       const payload = {
         title: document.getElementById("rec-title").value,
-        category: document.getElementById("rec-cat").value,
+        cookware: document.getElementById("rec-cookware").value,
         prep_minutes: parseInt(document.getElementById("rec-min").value, 10) || 20,
-        ingredients: document.getElementById("rec-ings").value.split("\n"),
+        base_servings: parseInt(document.getElementById("rec-base").value, 10) || 1,
+        calories_per_serving: parseInt(document.getElementById("rec-kcal").value, 10) || 0,
+        protein_per_serving: parseInt(document.getElementById("rec-pro").value, 10) || 0,
+        ingredients: parseIngredients(document.getElementById("rec-ings").value),
         steps: document.getElementById("rec-steps").value,
       };
       await fetch(id ? `/api/recipes/${id}` : "/api/recipes", {
@@ -334,14 +497,17 @@
 
     document.getElementById("form-shop").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const inp = document.getElementById("shop-input");
-      if (!inp.value.trim()) return;
       await fetch("/api/recipes/shopping", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: inp.value.trim() }),
+        body: JSON.stringify({
+          name: document.getElementById("shop-name").value.trim(),
+          amount: parseFloat(document.getElementById("shop-amt").value) || 0,
+          unit: document.getElementById("shop-unit").value.trim(),
+        }),
       });
-      inp.value = "";
+      e.target.reset();
+      document.getElementById("shop-unit").value = "g";
       loadData();
     });
 
