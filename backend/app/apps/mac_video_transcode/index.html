@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .tc-shell { max-width: 920px; padding-top: 1.5rem; }
+    .cfg-row { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 0.75rem; align-items: end; }
+    @media (max-width: 760px) { .cfg-row { grid-template-columns: 1fr; } }
+    .field label { display: block; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.3rem; font-weight: 500; }
+    .field input, .field select {
+      width: 100%;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.52rem 0.75rem;
+      color: var(--text-main);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .field input:focus, .field select:focus {
+      background: var(--bg-card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .worker-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 0.5px solid var(--separator);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .section-gap { margin-top: 1rem; }
+    .sync-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.75rem;
+      margin: 0.75rem 0;
+    }
+    @media (max-width: 600px) { .sync-grid { grid-template-columns: 1fr; } }
+    .sync-stat {
+      background: var(--bg-inset);
+      border-radius: 12px;
+      padding: 0.75rem 0.9rem;
+    }
+    .sync-stat-val {
+      font-size: 1.4rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      margin-top: 0.15rem;
+    }
+    .job-form-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 0.75rem; }
+    @media (max-width: 640px) { .job-form-grid { grid-template-columns: 1fr; } }
+    .form-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-top: 0.85rem;
+    }
+    .job-row { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.85rem 1rem; }
+    .job-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .job-cmd {
+      background: var(--bg-inset);
+      border-radius: 8px;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.78rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell tc-shell">
+    <h1 class="large-title">__SERVICE_NAME__</h1>
+
+    <section class="card">
+      <div class="cfg-row">
+        <div class="field">
+          <label for="worker-url">Mac 异步媒体与索引节点地址</label>
+          <input type="url" id="worker-url" placeholder="http://macbook.local:8765" />
+        </div>
+        <div class="field">
+          <label for="photo-src-dir">Mac 相册源目录 (Delta Sync)</label>
+          <input type="text" id="photo-src-dir" placeholder="~/Pictures/PortalLibrary" />
+        </div>
+        <label class="row-actions" style="font-size:0.84rem;color:var(--text-muted);">
+          <span>Bark 通知</span>
+          <span class="switch"><input type="checkbox" id="notify-switch" checked /><span></span></span>
+        </label>
+        <button type="button" class="btn btn-outline" onclick="saveConfig()">保存并检测</button>
+      </div>
+      <div class="worker-meta">
+        <span class="status-tag status-tag-offline" id="worker-status">检测中…</span>
+        <span id="worker-hint">Mac 离线时任务将自动落盘排队</span>
+      </div>
+    </section>
+
+    <section class="card section-gap">
+      <div class="job-top">
+        <div>
+          <div class="eyebrow">私有相册协同 · Delta Sync 管线</div>
+          <div class="secondary" id="sync-status-text">等待同步</div>
+        </div>
+        <button type="button" class="btn btn-outline" onclick="triggerPhotoSync()">触发增量索引同步</button>
+      </div>
+      <div class="sync-grid">
+        <div class="sync-stat">
+          <div class="eyebrow">已索引张数</div>
+          <div class="sync-stat-val" id="sync-indexed">0</div>
+        </div>
+        <div class="sync-stat">
+          <div class="eyebrow">待同步队列</div>
+          <div class="sync-stat-val" id="sync-pending">0</div>
+        </div>
+        <div class="sync-stat">
+          <div class="eyebrow">最近同步时间</div>
+          <div class="sync-stat-val" style="font-size:0.98rem;" id="sync-time">—</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card section-gap">
+      <div class="eyebrow" style="margin-bottom:0.65rem;">VideoToolbox 硬件转码任务</div>
+      <div class="job-form-grid">
+        <div class="field">
+          <label for="src-path">源文件本地路径（或下方上传）</label>
+          <input type="text" id="src-path" placeholder="/mnt/nvme/recordings/demo.mov" />
+        </div>
+        <div class="field">
+          <label for="preset-sel">转码预设</label>
+          <select id="preset-sel"></select>
+        </div>
+      </div>
+      <div class="form-foot">
+        <div class="row-actions">
+          <input type="file" id="media-upload" accept="video/*,audio/*" class="hidden" />
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('media-upload').click()">上传视频文件入队</button>
+          <span class="secondary" id="upload-msg"></span>
+        </div>
+        <button type="button" class="btn btn-accent" onclick="submitJob()">提交转码任务</button>
+      </div>
+    </section>
+
+    <h2 class="group-title">转码任务队列</h2>
+    <div class="list-group" id="job-list"></div>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    const STATUS_MAP = {
+      queued: { label: "离线排队中", cls: "status-tag-offline" },
+      running: { label: "转码中", cls: "status-tag-active" },
+      done: { label: "已完成", cls: "status-tag-active" },
+      failed: { label: "失败", cls: "status-tag-offline" },
+      cancelled: { label: "已取消", cls: "status-tag-disabled" },
+    };
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2300);
+    }
+
+    async function loadState() {
+      const res = await fetch("/api/transcode/state");
+      const data = await res.json();
+      document.getElementById("worker-url").value = data.config.worker_url || "";
+      document.getElementById("photo-src-dir").value = data.config.photo_source_dir || "";
+      document.getElementById("notify-switch").checked = Boolean(data.config.notify_on_done);
+
+      const ps = data.photo_sync || {};
+      document.getElementById("sync-indexed").textContent = String(ps.indexed_count || 0);
+      document.getElementById("sync-pending").textContent = String(ps.pending_count || 0);
+      document.getElementById("sync-time").textContent = ps.last_sync_at
+        ? new Date(ps.last_sync_at).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+        : "—";
+      document.getElementById("sync-status-text").textContent = `状态：${ps.last_sync_status || "idle"}`;
+
+      const st = document.getElementById("worker-status");
+      const hint = document.getElementById("worker-hint");
+      if (data.worker.online) {
+        st.className = "status-tag status-tag-active";
+        st.textContent = "Mac 节点在线";
+        hint.textContent = "可实时派发 VideoToolbox 转码与相册增量同步";
+      } else {
+        st.className = "status-tag status-tag-offline";
+        st.textContent = "Mac 节点离线";
+        hint.textContent = "当前优雅降级：任务将落盘排队，也可复制 FFmpeg 命令手动执行";
+      }
+
+      const sel = document.getElementById("preset-sel");
+      const prev = sel.value;
+      sel.innerHTML = Object.entries(data.presets || {}).map(([k, v]) =>
+        `<option value="${k}">${esc(v.label)}</option>`
+      ).join("");
+      if (prev) sel.value = prev;
+
+      const list = document.getElementById("job-list");
+      const jobs = data.jobs || [];
+      if (!jobs.length) {
+        list.innerHTML = '<div class="list-row list-empty">暂无转码任务</div>';
+        return;
+      }
+      list.innerHTML = jobs.map((j) => {
+        const sm = STATUS_MAP[j.status] || STATUS_MAP.queued;
+        return `
+          <div class="job-row">
+            <div class="job-top">
+              <div>
+                <strong>${esc(j.source_path)}</strong>
+                <span class="secondary"> · ${esc(j.preset_label)}${j.note ? ` · ${esc(j.note)}` : ""}</span>
+              </div>
+              <div class="row-actions">
+                <span class="status-tag ${sm.cls}">${sm.label}</span>
+                <button type="button" class="btn-action" onclick="copyCmd('${esc(j.command).replace(/'/g, "\\'")}')">复制命令</button>
+                ${j.status !== "done" ? `<button type="button" class="btn-action" onclick="markJob('${j.id}', 'done')">标记完成</button>` : ""}
+                <button type="button" class="btn-action destructive" onclick="delJob('${j.id}')">删除</button>
+              </div>
+            </div>
+            <div class="job-cmd"><code>${esc(j.command)}</code></div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function saveConfig() {
+      await fetch("/api/transcode/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          worker_url: document.getElementById("worker-url").value.trim(),
+          photo_source_dir: document.getElementById("photo-src-dir").value.trim(),
+          notify_on_done: document.getElementById("notify-switch").checked,
+        }),
+      });
+      toast("配置已保存");
+      loadState();
+    }
+
+    async function triggerPhotoSync() {
+      const res = await fetch("/api/transcode/photo-sync/trigger", { method: "POST" });
+      const data = await res.json();
+      toast(data.dispatched ? "已通知 Mac 节点开始相册增量同步" : "Mac 离线，同步请求已记入待同步状态");
+      loadState();
+    }
+
+    async function submitJob() {
+      const path = document.getElementById("src-path").value.trim();
+      if (!path) return toast("请输入源文件路径");
+      const res = await fetch("/api/transcode/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source_path: path,
+          preset: document.getElementById("preset-sel").value,
+        }),
+      });
+      const job = await res.json();
+      document.getElementById("src-path").value = "";
+      toast(job.status === "running" ? "已派发至 Mac Worker" : "Mac 离线，任务已入队");
+      loadState();
+    }
+
+    document.getElementById("media-upload").addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const msg = document.getElementById("upload-msg");
+      msg.textContent = `正在上传 ${f.name}…`;
+      const preset = document.getElementById("preset-sel").value;
+      const res = await fetch(`/api/transcode/upload?filename=${encodeURIComponent(f.name)}&preset=${encodeURIComponent(preset)}`, {
+        method: "POST",
+        body: f,
+      });
+      msg.textContent = "";
+      e.target.value = "";
+      if (res.ok) {
+        toast("已上传并加入转码队列");
+        loadState();
+      } else {
+        toast("上传失败");
+      }
+    });
+
+    function copyCmd(cmd) { navigator.clipboard.writeText(cmd).then(() => toast("已复制 FFmpeg 命令")); }
+    async function markJob(id, status) {
+      await fetch(`/api/transcode/jobs/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      loadState();
+    }
+    async function delJob(id) { await fetch(`/api/transcode/jobs/${id}`, { method: "DELETE" }); loadState(); }
+
+    loadState();
+  </script>
+</body>
+</html>

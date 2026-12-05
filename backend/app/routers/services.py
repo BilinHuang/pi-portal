@@ -984,6 +984,9 @@ def builtin_mini_app(
     if slug == "immich-photos":
         from ..apps.immich_photos import render_page
         return render_page(service, identity)
+    if slug == "mac-video-transcode":
+        from ..apps.mac_video_transcode import render_page
+        return render_page(service, identity)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">
