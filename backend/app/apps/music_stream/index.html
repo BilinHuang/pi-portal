@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .music-shell { max-width: 920px; padding-top: 1.5rem; padding-bottom: 7.5rem; }
+    .music-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .pill-tab {
+      border: none;
+      background: var(--fill-soft);
+      color: var(--text-main);
+      padding: 0.32rem 0.8rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .pill-tab.active { background: var(--accent); color: #fff; }
+    .music-search {
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.45rem 0.85rem;
+      color: var(--text-main);
+      font-size: 0.86rem;
+      min-width: 210px;
+      outline: none;
+    }
+    .music-search:focus { background: var(--bg-card); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .track-row {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .track-row:hover { background: var(--fill-soft); }
+    .track-row.playing { background: var(--accent-soft); }
+    .track-row.playing .track-title { color: var(--accent); font-weight: 600; }
+    .track-main { display: flex; flex-direction: column; min-width: 0; }
+    .track-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .track-sub { font-size: 0.76rem; color: var(--text-muted); }
+    .player-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 100;
+      background: var(--bg-nav);
+      backdrop-filter: saturate(180%) blur(24px);
+      -webkit-backdrop-filter: saturate(180%) blur(24px);
+      border-top: 0.5px solid var(--separator);
+      padding: 0.75rem 1.25rem;
+    }
+    .player-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .player-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .now-title { font-size: 0.9rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .player-audio { width: 100%; height: 34px; }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell music-shell">
+    <h1 class="large-title">__SERVICE_NAME__</h1>
+
+    <div class="music-toolbar">
+      <div class="pill-row" id="playlist-pills"></div>
+      <input type="search" id="music-search" class="music-search" placeholder="搜索曲目" oninput="loadLibrary()" />
+    </div>
+
+    <div class="list-group" id="track-list">
+      <div class="list-row list-empty">正在扫描本地音频库…</div>
+    </div>
+  </main>
+
+  <div class="player-dock">
+    <div class="player-inner">
+      <div class="player-top">
+        <div class="now-title" id="now-playing">未选择曲目</div>
+        <div class="row-actions">
+          <button type="button" class="btn-action" onclick="prevTrack()">上一首</button>
+          <button type="button" class="btn-action" onclick="nextTrack()">下一首</button>
+          <button type="button" class="btn-action" id="btn-mode" onclick="toggleMode()">顺序播放</button>
+        </div>
+      </div>
+      <audio id="audio-el" class="player-audio" controls preload="metadata"></audio>
+    </div>
+  </div>
+
+  <script>
+    let currentPlaylist = "all";
+    let tracks = [];
+    let currentIdx = -1;
+    let playMode = "seq"; // seq | shuffle | single
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    async function loadLibrary() {
+      const q = document.getElementById("music-search").value.trim();
+      const res = await fetch(`/api/music/library?playlist=${encodeURIComponent(currentPlaylist)}&q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      tracks = data.tracks || [];
+
+      const pills = ["all", ...(data.playlists || [])];
+      document.getElementById("playlist-pills").innerHTML = pills.map((pl) => `
+        <button type="button" class="pill-tab ${pl === currentPlaylist ? "active" : ""}" onclick="selectPlaylist('${esc(pl)}')">
+          ${pl === "all" ? "全部" : esc(pl)}
+        </button>
+      `).join("");
+
+      const listEl = document.getElementById("track-list");
+      if (!tracks.length) {
+        listEl.innerHTML = `<div class="list-row list-empty">未找到音频文件（目录：${esc(data.music_dir)}）</div>`;
+        return;
+      }
+      listEl.innerHTML = tracks.map((t, idx) => `
+        <button type="button" class="list-row track-row ${idx === currentIdx ? "playing" : ""}" onclick="playTrack(${idx})">
+          <div class="track-main">
+            <span class="track-title">${esc(t.title)}</span>
+            <span class="track-sub">${esc(t.playlist)} · ${esc(t.ext.toUpperCase())}</span>
+          </div>
+          <span class="secondary">${t.size_mb} MB</span>
+        </button>
+      `).join("");
+    }
+
+    function selectPlaylist(pl) {
+      currentPlaylist = pl;
+      currentIdx = -1;
+      loadLibrary();
+    }
+
+    function playTrack(idx) {
+      if (idx < 0 || idx >= tracks.length) return;
+      currentIdx = idx;
+      const t = tracks[idx];
+      const audio = document.getElementById("audio-el");
+      audio.src = `/api/music/stream?path=${encodeURIComponent(t.rel_path)}`;
+      audio.play().catch(() => {});
+      document.getElementById("now-playing").textContent = `${t.title} — ${t.playlist}`;
+      document.querySelectorAll(".track-row").forEach((el, i) => el.classList.toggle("playing", i === idx));
+    }
+
+    function nextTrack() {
+      if (!tracks.length) return;
+      if (playMode === "single" && currentIdx >= 0) return playTrack(currentIdx);
+      if (playMode === "shuffle") return playTrack(Math.floor(Math.random() * tracks.length));
+      playTrack((currentIdx + 1) % tracks.length);
+    }
+
+    function prevTrack() {
+      if (!tracks.length) return;
+      playTrack(currentIdx <= 0 ? tracks.length - 1 : currentIdx - 1);
+    }
+
+    function toggleMode() {
+      const order = ["seq", "shuffle", "single"];
+      const labels = { seq: "顺序播放", shuffle: "随机播放", single: "单曲循环" };
+      playMode = order[(order.indexOf(playMode) + 1) % order.length];
+      document.getElementById("btn-mode").textContent = labels[playMode];
+    }
+
+    document.getElementById("audio-el").addEventListener("ended", nextTrack);
+    loadLibrary();
+  </script>
+</body>
+</html>

@@ -978,6 +978,9 @@ def builtin_mini_app(
     if slug == "family-recipes":
         from ..apps.family_recipes import render_page
         return render_page(service, identity)
+    if slug == "music-stream":
+        from ..apps.music_stream import render_page
+        return render_page(service, identity)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">
