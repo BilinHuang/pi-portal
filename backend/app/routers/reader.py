@@ -181,52 +181,72 @@ def get_chapter_content(
 def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
     """Render the 3-tier Local Novel Reader Web UI for `/apps/novel-reader`."""
     return f"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="auto">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover" />
-  <title>{service.name} — Pi 5 Portal</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=2.2" />
+  <title>{service.name} — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
   <style>
     :root {{
-      --reader-bg: #0b0f19;
-      --reader-card: #111827;
-      --reader-text: #e2e8f0;
+      --reader-card: var(--bg-card);
+      --reader-text: var(--text-main);
+      --reader-muted: var(--text-muted);
       --reader-font-size: 18px;
       --reader-line-height: 1.9;
     }}
     body.theme-sepia {{
-      --reader-bg: #1c1917;
       --reader-card: #262320;
       --reader-text: #d6d3d1;
+      --reader-muted: #a8a29e;
+    }}
+    @media (prefers-color-scheme: light) {{
+      body.theme-sepia {{
+        --reader-card: #f7f1e3;
+        --reader-text: #332a20;
+        --reader-muted: #786a58;
+      }}
     }}
     body.theme-oled {{
-      --reader-bg: #000000;
-      --reader-card: #09090b;
-      --reader-text: #cbd5e1;
+      --reader-card: #000000;
+      --reader-text: #e5e5ea;
+      --reader-muted: rgba(235, 235, 245, 0.6);
+    }}
+    .reader-nav {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
     }}
     .reader-shell {{
-      max-width: 1120px;
-      margin: 1.25rem auto 4rem;
-      padding: 0 1rem;
+      max-width: 1080px;
+      padding-top: 1.5rem;
     }}
     .resume-banner {{
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      border-radius: 12px;
-      padding: 0.7rem 1rem;
-      margin-bottom: 1rem;
+      background: var(--bg-card);
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      padding: 0.75rem 1.1rem;
+      margin-bottom: 1.1rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 0.5rem;
-      font-size: 0.84rem;
+      gap: 0.6rem;
+      font-size: 0.86rem;
+    }}
+    .resume-label {{
+      color: var(--text-muted);
+      margin-right: 0.35rem;
+    }}
+    .resume-path {{
+      color: var(--text-main);
+      font-weight: 600;
     }}
     /* 3-Tier Browser Layout */
     .tier-grid {{
       display: grid;
-      grid-template-columns: 210px 280px 1fr;
+      grid-template-columns: 220px 280px 1fr;
       gap: 1rem;
       align-items: start;
     }}
@@ -237,27 +257,26 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
     }}
     .tier-col {{
       background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 0.9rem;
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 1rem;
     }}
     .tier-col-header {{
       font-size: 0.78rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      font-weight: 600;
       color: var(--text-muted);
-      padding-bottom: 0.55rem;
+      padding-bottom: 0.6rem;
       margin-bottom: 0.65rem;
-      border-bottom: 1px solid var(--border-subtle);
+      border-bottom: 0.5px solid var(--separator);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      font-variant-numeric: tabular-nums;
     }}
     .tier-list {{
       display: flex;
       flex-direction: column;
-      gap: 0.35rem;
+      gap: 0.2rem;
     }}
     .tier-item {{
       width: 100%;
@@ -265,52 +284,65 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
       justify-content: space-between;
       align-items: center;
       gap: 0.5rem;
-      background: rgba(15, 23, 42, 0.55);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: transparent;
+      border: none;
       color: var(--text-main);
-      padding: 0.62rem 0.8rem;
+      padding: 0.52rem 0.7rem;
       border-radius: 9px;
-      font-size: 0.86rem;
-      font-weight: 600;
+      font-size: 0.88rem;
+      font-weight: 500;
       cursor: pointer;
       text-align: left;
-      transition: all 0.15s ease;
+      transition: background 0.15s ease, color 0.15s ease;
     }}
     .tier-item:hover {{
-      border-color: rgba(56, 189, 248, 0.35);
-      background: rgba(30, 41, 59, 0.75);
+      background: var(--fill-soft);
     }}
     .tier-item.active {{
-      background: rgba(56, 189, 248, 0.16);
-      border-color: rgba(56, 189, 248, 0.45);
-      color: #38bdf8;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
     }}
     .tier-count {{
-      font-size: 0.72rem;
+      font-size: 0.74rem;
       color: var(--text-muted);
-      background: rgba(255, 255, 255, 0.06);
-      padding: 0.1rem 0.45rem;
+      background: var(--fill-soft);
+      padding: 0.08rem 0.48rem;
       border-radius: 999px;
       flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }}
+    .tier-item.active .tier-count {{
+      background: var(--accent);
+      color: #fff;
     }}
     .tier-sub-divider {{
-      font-size: 0.73rem;
-      color: var(--text-muted);
-      margin: 0.75rem 0 0.35rem;
-      padding-left: 0.2rem;
+      font-size: 0.74rem;
+      color: var(--text-faint);
+      margin: 0.8rem 0 0.3rem;
+      padding-left: 0.7rem;
       font-weight: 600;
+    }}
+    .tier-sub-divider:first-child {{
+      margin-top: 0.1rem;
+    }}
+    .tier-empty {{
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      padding: 0.5rem 0.3rem;
     }}
     /* Reading View */
     .reader-view {{
+      max-width: 780px;
+      margin: 0 auto;
       background: var(--reader-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 16px;
-      padding: 1.5rem 1.75rem 2.25rem;
-      margin-top: 1rem;
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 1.5rem 2rem 2.25rem;
     }}
     @media (max-width: 640px) {{
       .reader-view {{
-        padding: 1.15rem 1rem 1.75rem;
+        padding: 1.15rem 1.1rem 1.75rem;
       }}
     }}
     .reader-toolbar {{
@@ -320,31 +352,56 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
       flex-wrap: wrap;
       gap: 0.65rem;
       padding-bottom: 1rem;
-      margin-bottom: 1.25rem;
-      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 1.35rem;
+      border-bottom: 0.5px solid var(--separator);
     }}
     .reader-breadcrumb {{
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: var(--reader-muted);
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      word-break: break-all;
     }}
     .reader-controls {{
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.45rem;
       flex-wrap: wrap;
     }}
+    .theme-seg {{
+      display: inline-flex;
+      gap: 2px;
+      background: var(--fill-soft);
+      padding: 2px;
+      border-radius: 8px;
+    }}
+    .theme-seg button {{
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 0.76rem;
+      font-weight: 500;
+      padding: 0.24rem 0.6rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }}
+    .theme-seg button.active {{
+      background: var(--seg-active);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+    }}
     .chapter-title {{
-      font-size: 1.35rem;
-      font-weight: 800;
-      color: #f8fafc;
-      margin-bottom: 0.4rem;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--reader-text);
+      margin-bottom: 0.35rem;
       line-height: 1.35;
     }}
     .chapter-meta {{
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      margin-bottom: 1.4rem;
+      font-size: 0.8rem;
+      color: var(--reader-muted);
+      margin-bottom: 1.5rem;
+      font-variant-numeric: tabular-nums;
     }}
     .chapter-body {{
       font-size: var(--reader-font-size);
@@ -352,38 +409,35 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
       color: var(--reader-text);
       white-space: pre-wrap;
       word-break: break-word;
-      letter-spacing: 0.015em;
+      letter-spacing: 0.01em;
     }}
     .chapter-nav-bar {{
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 0.75rem;
-      margin-top: 2rem;
+      margin-top: 2.25rem;
       padding-top: 1.2rem;
-      border-top: 1px solid var(--border-subtle);
+      border-top: 0.5px solid var(--separator);
     }}
   </style>
 </head>
 <body>
-  <div class="reader-shell">
-    <div class="subapp-header">
-      <div style="display:flex;gap:0.5rem;align-items:center;">
-        <a href="/" class="btn btn-ghost">← 返回</a>
-        <button type="button" class="btn btn-outline hidden" id="btn-back-to-index" onclick="showIndexView()">
-          📂 展开三层目录
-        </button>
-      </div>
-      <span class="status-tag status-tag-active">{service.icon} {service.name}</span>
-    </div>
+  <nav class="page-nav reader-nav">
+    <a class="back-link" href="/">Portal</a>
+    <button type="button" class="btn btn-plain hidden" id="btn-back-to-index" onclick="showIndexView()">目录</button>
+  </nav>
+
+  <main class="app-shell reader-shell">
+    <h1 class="large-title" id="reader-page-title">{service.name}</h1>
 
     <!-- Resume Reading Banner -->
     <div id="resume-banner" class="resume-banner hidden">
       <div>
-        <span>📖 上次阅读：</span>
-        <strong id="resume-title" style="color:var(--accent);"></strong>
+        <span class="resume-label">上次阅读</span>
+        <span id="resume-title" class="resume-path"></span>
       </div>
-      <button type="button" class="btn-action" id="btn-resume-read">继续阅读 →</button>
+      <button type="button" class="btn btn-outline" id="btn-resume-read">继续阅读</button>
     </div>
 
     <!-- 3-Tier Directory Explorer -->
@@ -394,7 +448,9 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
           <span>第一层 · 卷 / Epoch</span>
           <span id="epoch-count-label">0</span>
         </div>
-        <div class="tier-list" id="tier1-epochs">正在读取目录...</div>
+        <div class="tier-list" id="tier1-epochs">
+          <div class="tier-empty">正在读取目录…</div>
+        </div>
       </div>
 
       <!-- Tier 2: Stories & Guidelines -->
@@ -404,7 +460,7 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
           <span id="story-count-label">0</span>
         </div>
         <div id="tier2-container">
-          <div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem 0;">请先选择左侧 Epoch</div>
+          <div class="tier-empty">请先选择左侧 Epoch</div>
         </div>
       </div>
 
@@ -415,21 +471,23 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
           <span id="chapter-count-label">0</span>
         </div>
         <div class="tier-list" id="tier3-chapters">
-          <div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem 0;">请选择第二层篇章文件夹</div>
+          <div class="tier-empty">请选择第二层篇章文件夹</div>
         </div>
       </div>
     </div>
 
     <!-- Immersive Reader View -->
-    <div id="reader-view" class="reader-view hidden">
+    <article id="reader-view" class="reader-view hidden">
       <div class="reader-toolbar">
         <div class="reader-breadcrumb" id="reader-breadcrumb">--</div>
         <div class="reader-controls">
-          <button class="btn-action" onclick="adjustFont(-1)">A-</button>
-          <button class="btn-action" onclick="adjustFont(1)">A+</button>
-          <button class="btn-action" onclick="setTheme('default')">默认暗色</button>
-          <button class="btn-action" onclick="setTheme('sepia')">暖灰护眼</button>
-          <button class="btn-action" onclick="setTheme('oled')">纯黑 OLED</button>
+          <button type="button" class="btn-action" onclick="adjustFont(-1)">A-</button>
+          <button type="button" class="btn-action" onclick="adjustFont(1)">A+</button>
+          <div class="theme-seg" role="group" aria-label="阅读主题">
+            <button type="button" data-theme-btn="default" onclick="setTheme('default')">默认</button>
+            <button type="button" data-theme-btn="sepia" onclick="setTheme('sepia')">护眼</button>
+            <button type="button" data-theme-btn="oled" onclick="setTheme('oled')">纯黑</button>
+          </div>
         </div>
       </div>
 
@@ -438,12 +496,12 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
       <div class="chapter-body" id="chapter-body"></div>
 
       <div class="chapter-nav-bar">
-        <button class="btn btn-outline" id="btn-prev-ch" onclick="goPrevChapter()">← 上一章</button>
-        <button class="btn btn-ghost" onclick="showIndexView()">返回目录</button>
-        <button class="btn btn-accent" id="btn-next-ch" onclick="goNextChapter()">下一章 →</button>
+        <button type="button" class="btn btn-outline" id="btn-prev-ch" onclick="goPrevChapter()">上一章</button>
+        <button type="button" class="btn btn-plain" onclick="showIndexView()">返回目录</button>
+        <button type="button" class="btn btn-accent" id="btn-next-ch" onclick="goNextChapter()">下一章</button>
       </div>
-    </div>
-  </div>
+    </article>
+  </main>
 
   <div class="toast hidden" id="toast"></div>
 
@@ -478,6 +536,9 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
       document.body.classList.remove("theme-sepia", "theme-oled");
       if (mode === "sepia") document.body.classList.add("theme-sepia");
       if (mode === "oled") document.body.classList.add("theme-oled");
+      document.querySelectorAll("[data-theme-btn]").forEach((btn) => {{
+        btn.classList.toggle("active", btn.getAttribute("data-theme-btn") === mode);
+      }});
       if (persist) localStorage.setItem("pi_reader_theme", mode);
     }}
 
@@ -489,11 +550,10 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
 
       if (libraryTree.length === 0) {{
         document.getElementById("tier1-epochs").innerHTML =
-          `<div style="font-size:0.82rem;color:var(--text-muted);">未检测到卷目录，请将小说目录放入 <code>${{escapeHtml(data.novels_dir)}}</code></div>`;
+          `<div class="tier-empty">未检测到卷目录，请将小说目录放入 <code>${{escapeHtml(data.novels_dir)}}</code></div>`;
         return;
       }}
 
-      // Check saved progress
       try {{
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
         if (saved && saved.rel_path) {{
@@ -514,7 +574,7 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
         .map(
           (ep, idx) => `
           <button type="button" class="tier-item ${{idx === activeIndex ? "active" : ""}}" onclick="renderTier1(${{idx}})">
-            <span>📁 ${{escapeHtml(ep.name)}}</span>
+            <span>${{escapeHtml(ep.name)}}</span>
             <span class="tier-count">${{ep.story_count}} 篇</span>
           </button>
         `
@@ -544,7 +604,7 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
           .map(
             (st) => `
             <button type="button" class="tier-item ${{selectedFolderRel === st.rel_path ? "active" : ""}}" onclick="selectTier2Folder('${{escapeHtml(st.rel_path)}}')">
-              <span>📘 ${{escapeHtml(st.name)}}</span>
+              <span>${{escapeHtml(st.name)}}</span>
               <span class="tier-count">${{st.chapter_count}} 章</span>
             </button>
           `
@@ -559,7 +619,7 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
           .map(
             (m) => `
             <button type="button" class="tier-item ${{selectedFolderRel === m.rel_path ? "active" : ""}}" onclick="selectTier2Folder('${{escapeHtml(m.rel_path)}}')">
-              <span>🗂️ ${{escapeHtml(m.name)}}</span>
+              <span>${{escapeHtml(m.name)}}</span>
               <span class="tier-count">${{m.chapter_count}}</span>
             </button>
           `
@@ -574,7 +634,7 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
           .map(
             (f) => `
             <button type="button" class="tier-item" onclick="openChapter('${{escapeHtml(f.rel_path)}}')">
-              <span>📄 ${{escapeHtml(f.name)}}</span>
+              <span>${{escapeHtml(f.name)}}</span>
             </button>
           `
           )
@@ -582,15 +642,14 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
         html += `</div>`;
       }}
 
-      container.innerHTML = html || `<div style="font-size:0.82rem;color:var(--text-muted);">该卷暂无内容</div>`;
+      container.innerHTML = html || `<div class="tier-empty">该卷暂无内容</div>`;
 
-      // Auto-select first story folder if available
       if (stories.length > 0) {{
         selectTier2Folder(stories[0].rel_path);
       }} else if (metas.length > 0) {{
         selectTier2Folder(metas[0].rel_path);
       }} else {{
-        document.getElementById("tier3-chapters").innerHTML = `<div style="font-size:0.82rem;color:var(--text-muted);">暂无章节</div>`;
+        document.getElementById("tier3-chapters").innerHTML = `<div class="tier-empty">暂无章节</div>`;
         document.getElementById("chapter-count-label").textContent = "0";
       }}
     }}
@@ -600,7 +659,6 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
       const epoch = libraryTree[selectedEpochIdx];
       if (!epoch) return;
 
-      // Update active highlight in Tier 2
       document.querySelectorAll("#tier2-container .tier-item").forEach((btn) => {{
         const isMatch = btn.getAttribute("onclick")?.includes(`'${{folderRel}}'`);
         btn.classList.toggle("active", Boolean(isMatch));
@@ -613,7 +671,7 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
       if (!target || !Array.isArray(target.chapters) || target.chapters.length === 0) {{
         document.getElementById("tier3-header-title").textContent = "第三层 · 章节正文";
         document.getElementById("chapter-count-label").textContent = "0";
-        t3.innerHTML = `<div style="font-size:0.82rem;color:var(--text-muted);padding:0.4rem 0;">该文件夹下暂无 .txt / .md 文件</div>`;
+        t3.innerHTML = `<div class="tier-empty">该文件夹下暂无 .txt / .md 文件</div>`;
         return;
       }}
 
@@ -624,7 +682,7 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
         .map(
           (ch) => `
           <button type="button" class="tier-item" onclick="openChapter('${{escapeHtml(ch.rel_path)}}')">
-            <span>📄 ${{escapeHtml(ch.name)}}</span>
+            <span>${{escapeHtml(ch.name)}}</span>
             <span class="tier-count">${{(ch.size / 1024).toFixed(1)}} KB</span>
           </button>
         `
@@ -638,13 +696,15 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
       const data = await res.json();
       currentChapterData = data;
 
+      document.getElementById("reader-page-title").classList.add("hidden");
+      document.getElementById("resume-banner").classList.add("hidden");
       document.getElementById("explorer-view").classList.add("hidden");
       document.getElementById("reader-view").classList.remove("hidden");
       document.getElementById("btn-back-to-index").classList.remove("hidden");
 
       document.getElementById("reader-breadcrumb").textContent = data.rel_path;
       document.getElementById("chapter-title").textContent = data.title;
-      document.getElementById("chapter-meta").textContent = `所属目录: ${{data.folder_name}} · 共 ${{data.char_count}} 字`;
+      document.getElementById("chapter-meta").textContent = `${{data.folder_name}} · 共 ${{data.char_count}} 字`;
       document.getElementById("chapter-body").textContent = data.content;
 
       document.getElementById("btn-prev-ch").disabled = !data.prev_path;
@@ -659,15 +719,18 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
         }})
       );
       document.getElementById("resume-title").textContent = data.rel_path;
-      document.getElementById("resume-banner").classList.remove("hidden");
 
       window.scrollTo({{ top: 0, behavior: "smooth" }});
     }}
 
     function showIndexView() {{
       document.getElementById("reader-view").classList.add("hidden");
+      document.getElementById("reader-page-title").classList.remove("hidden");
       document.getElementById("explorer-view").classList.remove("hidden");
       document.getElementById("btn-back-to-index").classList.add("hidden");
+      if (document.getElementById("resume-title").textContent) {{
+        document.getElementById("resume-banner").classList.remove("hidden");
+      }}
     }}
 
     function goPrevChapter() {{
