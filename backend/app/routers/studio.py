@@ -1066,24 +1066,30 @@ def start_idea_api(
 def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
     """Render the responsive Story Studio Web UI for `/apps/story-studio`."""
     return f"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="auto">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover" />
-  <title>{service.name} — Pi 5 Portal</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=2.2" />
+  <title>{service.name} — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
   <style>
-    .studio-wrap {{
-      max-width: 960px;
-      margin: 1.5rem auto 6rem;
-      padding: 0 1.1rem;
+    .studio-shell {{
+      max-width: 920px;
+      padding-top: 1.5rem;
+      padding-bottom: 5.5rem;
+    }}
+    .studio-config-bar,
+    .sys-prompt-box,
+    .studio-panel,
+    .monitor-card,
+    .history-bar {{
+      background: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 1.15rem 1.3rem;
+      margin-bottom: 1rem;
     }}
     .studio-config-bar {{
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 1rem 1.2rem;
-      margin-bottom: 1rem;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
       gap: 0.85rem;
@@ -1091,20 +1097,32 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
     }}
     .cfg-item label {{
       display: block;
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       color: var(--text-muted);
-      margin-bottom: 0.3rem;
-      font-weight: 600;
+      margin-bottom: 0.35rem;
+      font-weight: 500;
     }}
-    .cfg-item select, .cfg-item input {{
+    .cfg-item select,
+    .cfg-item input,
+    .studio-textarea,
+    .studio-input {{
       width: 100%;
-      background: #0b1120;
-      border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 8px;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
       color: var(--text-main);
-      padding: 0.5rem 0.7rem;
-      font-size: 0.84rem;
+      padding: 0.55rem 0.75rem;
+      font-size: 0.88rem;
       outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }}
+    .cfg-item select:focus,
+    .cfg-item input:focus,
+    .studio-textarea:focus,
+    .studio-input:focus {{
+      background: var(--bg-card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }}
     .key-badge-bar {{
       grid-column: 1 / -1;
@@ -1113,44 +1131,40 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
       align-items: center;
       flex-wrap: wrap;
       gap: 0.5rem;
-      padding-top: 0.55rem;
-      border-top: 1px solid rgba(255,255,255,0.06);
+      padding-top: 0.65rem;
+      border-top: 0.5px solid var(--separator);
       font-size: 0.78rem;
       color: var(--text-muted);
     }}
     .studio-tabs {{
-      display: flex;
-      gap: 0.5rem;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2px;
+      background: var(--fill-soft);
+      padding: 2px;
+      border-radius: 10px;
       margin-bottom: 1rem;
-      overflow-x: auto;
-      padding-bottom: 2px;
     }}
     .studio-tab {{
-      flex: 1;
       text-align: center;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-muted);
-      font-size: 0.88rem;
-      font-weight: 600;
-      padding: 0.7rem 1rem;
-      border-radius: 11px;
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 0.45rem 0.65rem;
+      border-radius: 8px;
       cursor: pointer;
       white-space: nowrap;
-      transition: all 0.15s ease;
+      transition: background 0.18s ease, box-shadow 0.18s ease;
     }}
     .studio-tab.active {{
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent);
-      border-color: rgba(56, 189, 248, 0.4);
+      background: var(--seg-active);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
     }}
     .studio-panel {{
       display: none;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 1.25rem;
-      margin-bottom: 1rem;
     }}
     .studio-panel.active {{
       display: block;
@@ -1160,68 +1174,41 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
       justify-content: space-between;
       align-items: center;
       font-size: 0.82rem;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--text-muted);
-      margin: 0.75rem 0 0.4rem;
+      margin: 0.85rem 0 0.4rem;
     }}
     .field-label:first-child {{
       margin-top: 0;
     }}
-    .studio-textarea, .studio-input {{
-      width: 100%;
-      background: #0b1120;
-      border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 10px;
-      color: var(--text-main);
-      padding: 0.75rem 0.9rem;
+    .studio-textarea {{
+      padding: 0.7rem 0.85rem;
       font-size: 0.9rem;
       line-height: 1.6;
-      outline: none;
       resize: vertical;
-    }}
-    .studio-textarea:focus, .studio-input:focus {{
-      border-color: var(--accent);
-    }}
-    .sys-prompt-box {{
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-      border-radius: 12px;
-      padding: 0.95rem 1.1rem;
-      margin-bottom: 1rem;
     }}
     .sys-prompt-header {{
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 0.45rem;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.55rem;
       font-size: 0.82rem;
       font-weight: 600;
-      color: #38bdf8;
+      color: var(--text-muted);
+    }}
+    .panel-actions {{
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 0.9rem;
     }}
     .run-btn {{
-      width: 100%;
-      background: linear-gradient(135deg, #0ea5e9, #2563eb);
-      color: #fff;
-      border: none;
-      padding: 0.9rem;
-      border-radius: 11px;
-      font-size: 0.96rem;
-      font-weight: 700;
-      margin-top: 1rem;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }}
-    .run-btn:disabled {{
-      opacity: 0.45;
-      cursor: not-allowed;
+      min-width: 180px;
+      padding: 0.58rem 1.35rem;
     }}
     .monitor-card {{
       display: none;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 1.25rem;
-      margin-top: 1rem;
     }}
     .monitor-header {{
       display: flex;
@@ -1229,27 +1216,26 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
       align-items: center;
       gap: 0.75rem;
       padding-bottom: 0.85rem;
-      margin-bottom: 0.95rem;
-      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 1rem;
+      border-bottom: 0.5px solid var(--separator);
     }}
     .status-badge-row {{
       display: flex;
       align-items: center;
       gap: 0.5rem;
       font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--accent);
+      font-weight: 500;
+      color: var(--text-muted);
     }}
     .pulse-dot {{
-      width: 9px;
-      height: 9px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: #64748b;
+      background: var(--text-faint);
       flex-shrink: 0;
     }}
     .pulse-dot.live {{
-      background: #10b981;
-      box-shadow: 0 0 8px #10b981;
+      background: var(--success);
       animation: pulse 1.4s infinite;
     }}
     @keyframes pulse {{
@@ -1259,7 +1245,7 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
     #stream-content {{
       font-size: 0.96rem;
       line-height: 1.85;
-      color: #e2e8f0;
+      color: var(--text-main);
       white-space: pre-wrap;
       word-break: break-word;
       min-height: 140px;
@@ -1269,36 +1255,47 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
       bottom: 0;
       left: 0;
       right: 0;
-      background: rgba(15, 23, 42, 0.95);
-      backdrop-filter: blur(14px);
-      border-top: 1px solid var(--border-subtle);
-      padding: 0.75rem 1.25rem;
+      background: var(--bg-nav);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-top: 0.5px solid var(--separator);
+      padding: 0.7rem 1.5rem;
       display: none;
       align-items: center;
       justify-content: space-between;
       z-index: 120;
     }}
-    .history-bar {{
-      margin-top: 1.5rem;
-      background: rgba(15, 23, 42, 0.5);
-      border: 1px solid var(--border-subtle);
-      border-radius: 12px;
-      padding: 0.9rem 1.1rem;
+    .floating-count {{
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }}
+    .floating-count strong {{
+      color: var(--text-main);
+      font-weight: 600;
+    }}
+    .history-title {{
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
     }}
     .history-list {{
       display: flex;
       flex-wrap: wrap;
       gap: 0.45rem;
-      margin-top: 0.55rem;
+      margin-top: 0.65rem;
+    }}
+    @media (max-width: 600px) {{
+      .studio-tabs {{ grid-template-columns: 1fr; }}
+      .run-btn {{ width: 100%; }}
     }}
   </style>
 </head>
 <body>
-  <div class="studio-wrap">
-    <div class="subapp-header">
-      <a href="/" class="btn btn-ghost">← 返回</a>
-      <span class="status-tag status-tag-active">{service.icon} {service.name}</span>
-    </div>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell studio-shell">
+    <h1 class="large-title">{service.name}</h1>
 
     <!-- Top Engine & Key Bar -->
     <div class="studio-config-bar">
@@ -1324,25 +1321,25 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
       <div class="cfg-item">
         <label for="key-select">API Key 调度 (keys/*.key)</label>
         <select id="key-select">
-          <option value="auto" selected>🔄 自动轮询与故障切换</option>
+          <option value="auto" selected>自动轮询与故障切换</option>
         </select>
       </div>
 
       <div class="key-badge-bar">
-        <span id="keys-status-text">正在检测 keys/ 目录...</span>
+        <span id="keys-status-text">正在检测 keys/ 目录…</span>
         <span>默认开启 <code>BLOCK_NONE</code> 与 <code>High Reasoning</code></span>
       </div>
     </div>
 
     <!-- Mode Tabs -->
-    <div class="studio-tabs">
-      <button class="studio-tab active" data-mode="rewrite" onclick="switchMode('rewrite', this)">
+    <div class="studio-tabs" role="tablist">
+      <button type="button" class="studio-tab active" data-mode="rewrite" onclick="switchMode('rewrite', this)">
         1. 错乱重写扩写
       </button>
-      <button class="studio-tab" data-mode="continue" onclick="switchMode('continue', this)">
+      <button type="button" class="studio-tab" data-mode="continue" onclick="switchMode('continue', this)">
         2. 剧情承接续写
       </button>
-      <button class="studio-tab" data-mode="idea" onclick="switchMode('idea', this)">
+      <button type="button" class="studio-tab" data-mode="idea" onclick="switchMode('idea', this)">
         3. 灵感起草全篇
       </button>
     </div>
@@ -1359,15 +1356,17 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
     <!-- Mode 1: Rewrite -->
     <div id="panel-rewrite" class="studio-panel active">
       <div class="field-label">
-        <span>待重写的原始粗稿（自动执行：阶段1提取角色与动作骨架 → 阶段2逐幕扩写）</span>
+        <span>待重写的原始粗稿（阶段 1 提取角色与动作骨架 → 阶段 2 逐幕扩写）</span>
       </div>
       <textarea
         id="rewrite-text"
         class="studio-textarea"
         rows="7"
-        placeholder="在此粘贴语序混乱或简略的原始粗稿..."
+        placeholder="在此粘贴语序混乱或简略的原始粗稿…"
       ></textarea>
-      <button class="run-btn" onclick="startRewrite()">开始分幕解构 & 流式扩写</button>
+      <div class="panel-actions">
+        <button type="button" class="btn btn-accent run-btn" onclick="startRewrite()">开始分幕解构与流式扩写</button>
+      </div>
     </div>
 
     <!-- Mode 2: Continue -->
@@ -1379,7 +1378,7 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
         id="continue-context"
         class="studio-textarea"
         rows="7"
-        placeholder="在此粘贴前文或上一章内容..."
+        placeholder="在此粘贴前文或上一章内容…"
       ></textarea>
       <div class="field-label">
         <span>下一幕剧情走向 / 核心冲突提示（留空则顺应前文张力自主推演）</span>
@@ -1388,23 +1387,27 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
         type="text"
         id="continue-direction"
         class="studio-input"
-        placeholder="例：两人爆发正面冲突，器物失控..."
+        placeholder="例：两人爆发正面冲突，器物失控…"
       />
-      <button class="run-btn" onclick="startContinue()">提炼前情 & 流式续写</button>
+      <div class="panel-actions">
+        <button type="button" class="btn btn-accent run-btn" onclick="startContinue()">提炼前情与流式续写</button>
+      </div>
     </div>
 
     <!-- Mode 3: Idea -->
     <div id="panel-idea" class="studio-panel">
       <div class="field-label">
-        <span>故事点子、人设或核心冲突梗概（阶段1规划 3~5 幕大纲 → 阶段2逐幕写透）</span>
+        <span>故事点子、人设或核心冲突梗概（阶段 1 规划 3~5 幕大纲 → 阶段 2 逐幕写透）</span>
       </div>
       <textarea
         id="idea-text"
         class="studio-textarea"
         rows="6"
-        placeholder="例：深夜书房内，主控方审视承制方的违规记录，展开心理与肢体博弈..."
+        placeholder="例：深夜书房内，主控方审视承制方的违规记录，展开心理与肢体博弈…"
       ></textarea>
-      <button class="run-btn" onclick="startIdea()">推演分幕大纲 & 全篇创作</button>
+      <div class="panel-actions">
+        <button type="button" class="btn btn-accent run-btn" onclick="startIdea()">推演分幕大纲与全篇创作</button>
+      </div>
     </div>
 
     <!-- Live Streaming Monitor -->
@@ -1414,28 +1417,26 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
           <div class="pulse-dot" id="pulse-dot"></div>
           <span id="status-title">系统待命</span>
         </div>
-        <button class="btn-danger-sm" id="stop-btn" onclick="stopTask()" disabled>⏹ 立即停止</button>
+        <button type="button" class="btn-danger-sm" id="stop-btn" onclick="stopTask()" disabled>停止</button>
       </div>
       <div id="stream-content"></div>
     </div>
 
     <!-- Saved Outputs History -->
     <div class="history-bar">
-      <div style="font-size:0.8rem;font-weight:600;color:var(--text-muted);">
-        最近生成存档 (自动保存于 data/studio_outputs/)
-      </div>
+      <div class="history-title">最近生成存档（自动保存于 data/studio_outputs/）</div>
       <div class="history-list" id="history-list">
-        <span style="font-size:0.78rem;color:var(--text-muted);">暂无历史记录</span>
+        <span class="text-muted">暂无历史记录</span>
       </div>
     </div>
-  </div>
+  </main>
 
   <!-- Bottom Floating Bar -->
   <div class="floating-bar" id="floating-bar">
-    <div style="font-size:0.84rem;color:var(--text-muted);">
-      已生成 <strong style="color:var(--accent);" id="char-count">0</strong> 字
+    <div class="floating-count">
+      已生成 <strong id="char-count">0</strong> 字
     </div>
-    <button class="btn btn-accent" id="copy-btn" onclick="copyFullStory()">一键复制全文</button>
+    <button type="button" class="btn btn-accent" id="copy-btn" onclick="copyFullStory()">复制全文</button>
   </div>
 
   <div class="toast hidden" id="toast"></div>
@@ -1464,13 +1465,11 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
       autoScroll = scrollBottom < 120;
     }}, {{ passive: true }});
 
-    // Save edits in system prompt box per mode
     document.getElementById("system-prompt-input").addEventListener("input", (e) => {{
       customPrompts[currentMode] = e.target.value;
     }});
 
     function switchMode(mode, btn) {{
-      // Save current textarea value before switching
       customPrompts[currentMode] = document.getElementById("system-prompt-input").value;
       currentMode = mode;
 
@@ -1504,18 +1503,18 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
         const keySelect = document.getElementById("key-select");
         const statusEl = document.getElementById("keys-status-text");
         if (Array.isArray(data.keys) && data.keys.length > 0) {{
-          statusEl.innerHTML = `🔑 已加载 <strong>${{data.keys.length}}</strong> 个密钥: ` +
+          statusEl.innerHTML = `已加载 <strong>${{data.keys.length}}</strong> 个密钥: ` +
             data.keys.map((k) => `<code>${{k.name}}</code> (${{k.masked}})`).join(" · ");
-          keySelect.innerHTML = `<option value="auto">🔄 自动轮询与故障切换 (${{data.keys.length}} Keys)</option>` +
+          keySelect.innerHTML = `<option value="auto">自动轮询与故障切换 (${{data.keys.length}} Keys)</option>` +
             data.keys.map((k) => `<option value="${{k.name}}">${{k.name}} (${{k.masked}})</option>`).join("");
         }} else {{
-          statusEl.innerHTML = `<span style="color:#fb7185;">⚠️ 未检测到有效密钥，请在项目 keys/ 目录下填入 Gemini1.key / gemini2.key</span>`;
+          statusEl.innerHTML = `<span class="text-danger">未检测到有效密钥，请在项目 keys/ 目录下填入 Gemini1.key / gemini2.key</span>`;
         }}
 
         const histEl = document.getElementById("history-list");
         if (Array.isArray(data.outputs) && data.outputs.length > 0) {{
           histEl.innerHTML = data.outputs
-            .map((o) => `<button class="btn-action" onclick="loadSavedOutput('${{o.name}}')">📄 ${{o.name}}</button>`)
+            .map((o) => `<button type="button" class="btn-action" onclick="loadSavedOutput('${{o.name}}')">${{o.name}}</button>`)
             .join("");
         }}
       }} catch (e) {{
@@ -1532,7 +1531,7 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
         fullText = data.content || "";
         document.getElementById("stream-content").textContent = fullText;
         document.getElementById("char-count").textContent = fullText.length;
-        document.getElementById("status-title").textContent = `📄 历史存档: ${{data.name}}`;
+        document.getElementById("status-title").textContent = `历史存档: ${{data.name}}`;
       }} catch (e) {{
         showToast("加载存档失败");
       }}
@@ -1541,12 +1540,7 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
     function setRunningUI(isRunning) {{
       document.querySelectorAll(".run-btn").forEach((b) => (b.disabled = isRunning));
       document.getElementById("stop-btn").disabled = !isRunning;
-      const dot = document.getElementById("pulse-dot");
-      if (isRunning) {{
-        dot.classList.add("live");
-      }} else {{
-        dot.classList.remove("live");
-      }}
+      document.getElementById("pulse-dot").classList.toggle("live", isRunning);
     }}
 
     function initSSE() {{
@@ -1649,7 +1643,7 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
       const textToCopy = fullText || document.getElementById("stream-content").textContent;
       if (!textToCopy) return;
       navigator.clipboard.writeText(textToCopy).then(() => {{
-        showToast("全文已复制到剪贴板 ✓");
+        showToast("已复制全文");
       }});
     }}
 
