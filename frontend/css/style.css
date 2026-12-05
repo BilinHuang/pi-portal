@@ -1,9 +1,8 @@
 /*
  * Portal design system — follows Apple's Human Interface conventions:
  * system font, grouped surfaces, hairline separators, system colours,
- * pill controls and translucent bars. Dark is the default palette so the
- * older sub-pages (Studio, Relay, Reader…) keep working; pages that opt in
- * with <html data-theme="auto"> follow the OS light/dark setting.
+ * pill controls and translucent bars. Pages opt in with
+ * <html data-theme="auto"> to follow the OS light/dark setting.
  */
 :root {
   color-scheme: dark;

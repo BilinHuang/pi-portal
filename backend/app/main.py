@@ -40,54 +40,83 @@ if FRONTEND_DIR.exists():
 
 
 NOT_FOUND_HTML = """<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="auto">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>404 Not Found</title>
   <style>
+    :root {
+      color-scheme: dark;
+      --bg-base: #000000;
+      --bg-card: #1c1c1e;
+      --text-main: #f5f5f7;
+      --text-muted: rgba(235, 235, 245, 0.6);
+      --accent: #0a84ff;
+      --accent-hover: #409cff;
+      --shadow-card: none;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        color-scheme: light;
+        --bg-base: #f5f5f7;
+        --bg-card: #ffffff;
+        --text-main: #1d1d1f;
+        --text-muted: #6e6e73;
+        --accent: #0071e3;
+        --accent-hover: #0077ed;
+        --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.04);
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      margin: 0;
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #0b0f17;
-      color: #e2e8f0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 1.5rem;
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+        "Hiragino Sans GB", "Helvetica Neue", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
     .box {
       text-align: center;
-      padding: 2.5rem;
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 16px;
-      background: rgba(17, 24, 39, 0.7);
-      max-width: 420px;
+      padding: 2.5rem 2rem;
+      border-radius: 18px;
+      background: var(--bg-card);
+      box-shadow: var(--shadow-card);
+      width: 100%;
+      max-width: 400px;
     }
     .code {
-      font-size: 4rem;
-      font-weight: 800;
+      font-size: 3.6rem;
+      font-weight: 600;
       letter-spacing: -0.04em;
-      color: #38bdf8;
-      margin: 0;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
     }
     .msg {
       margin: 0.75rem 0 1.5rem;
-      color: #94a3b8;
-      font-size: 0.95rem;
+      color: var(--text-muted);
+      font-size: 0.92rem;
     }
     a {
-      display: inline-block;
-      padding: 0.55rem 1.2rem;
-      border-radius: 8px;
-      background: rgba(56, 189, 248, 0.15);
-      color: #38bdf8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.5rem 1.25rem;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
       text-decoration: none;
-      font-size: 0.9rem;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      font-size: 0.88rem;
+      font-weight: 500;
+      transition: background 0.2s ease;
     }
     a:hover {
-      background: rgba(56, 189, 248, 0.25);
+      background: var(--accent-hover);
     }
   </style>
 </head>

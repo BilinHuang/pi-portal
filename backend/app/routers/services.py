@@ -971,31 +971,36 @@ def builtin_mini_app(
         return render_novel_reader_app(service, identity)
 
     return f"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="auto">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
 </head>
-<body class="subapp-body">
-  <div class="subapp-container">
-    <div class="subapp-header">
-      <a href="/" class="btn btn-ghost">← 返回</a>
-      <span class="status-tag status-tag-active">运行中</span>
-    </div>
-    <div class="subapp-card">
-      <div class="subapp-icon">{service.icon}</div>
-      <h1>{service.name}</h1>
-      <p class="subapp-desc">{service.description}</p>
-      <div class="subapp-status-box">
-        <div><strong>标识:</strong> <code>{service.slug}</code></div>
-        <div><strong>状态:</strong> <code>运行中</code></div>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell narrow">
+    <h1 class="large-title">{service.name}</h1>
+
+    <section class="card" id="mini-app-workspace" data-slug="{service.slug}">
+      <p class="subapp-desc" style="margin-top:0;">{service.description}</p>
+      <div class="list-group">
+        <div class="list-row">
+          <span>标识</span>
+          <code>{service.slug}</code>
+        </div>
+        <div class="list-row">
+          <span>状态</span>
+          <span class="status-tag status-tag-active">运行中</span>
+        </div>
+        <div class="list-row">
+          <span>路径</span>
+          <code>/apps/{service.slug}</code>
+        </div>
       </div>
-      <div class="subapp-interactive" id="mini-app-workspace" data-slug="{service.slug}">
-        <p class="muted">受保护应用节点 <code>/apps/{service.slug}</code>。</p>
-      </div>
-    </div>
-  </div>
+    </section>
+  </main>
 </body>
 </html>"""
