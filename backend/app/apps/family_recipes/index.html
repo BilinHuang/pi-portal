@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .rec-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding-top: 1.5rem;
+      margin-bottom: 1rem;
+    }
+    .rec-head .large-title { margin-bottom: 0; }
+    .seg-bar {
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      background: var(--fill-soft);
+      padding: 2px;
+      border-radius: 9px;
+      margin-bottom: 1.25rem;
+    }
+    .seg-bar button {
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 0.35rem 1.1rem;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .seg-bar button.active {
+      background: var(--seg-active);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+    }
+    .recipe-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+    .recipe-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 1.2rem 1.3rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .recipe-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+    .recipe-title { font-size: 1.05rem; font-weight: 600; }
+    .recipe-meta { font-size: 0.78rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .ing-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .ing-tag {
+      font-size: 0.76rem;
+      background: var(--fill-soft);
+      color: var(--text-main);
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+    }
+    .recipe-steps {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      white-space: pre-wrap;
+      line-height: 1.6;
+      flex: 1;
+    }
+    .recipe-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 0.7rem;
+      border-top: 0.5px solid var(--separator);
+      gap: 0.5rem;
+    }
+    .shop-add {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+    .shop-add input {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.55rem 0.85rem;
+      color: var(--text-main);
+      box-shadow: var(--shadow-card);
+      outline: none;
+    }
+    .shop-add input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .shop-item { display: flex; align-items: center; gap: 0.65rem; cursor: pointer; }
+    .shop-item.done span { text-decoration: line-through; color: var(--text-faint); }
+    .rec-textarea {
+      width: 100%;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.6rem 0.75rem;
+      color: var(--text-main);
+      font-size: 0.88rem;
+      line-height: 1.55;
+      resize: vertical;
+      outline: none;
+    }
+    .rec-textarea:focus { background: var(--bg-card); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell">
+    <div class="rec-head">
+      <h1 class="large-title">__SERVICE_NAME__</h1>
+      <button type="button" class="btn btn-accent" onclick="openRecipeModal()">新建菜谱</button>
+    </div>
+
+    <div class="seg-bar" role="tablist">
+      <button type="button" id="tab-recipes" class="active" onclick="switchTab('recipes')">菜谱归档</button>
+      <button type="button" id="tab-shopping" onclick="switchTab('shopping')">采购清单</button>
+    </div>
+
+    <section id="view-recipes">
+      <div class="recipe-grid" id="recipe-grid"></div>
+    </section>
+
+    <section id="view-shopping" class="hidden">
+      <form class="shop-add" id="form-shop">
+        <input type="text" id="shop-input" placeholder="添加采购项，例如：鲜牛奶 1 瓶" required />
+        <button type="submit" class="btn btn-accent">添加</button>
+        <button type="button" class="btn btn-outline" onclick="clearDone()">清除已完成</button>
+      </form>
+      <div class="list-group" id="shop-list"></div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop hidden" id="modal-recipe">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-rec-title">新建菜谱</h3>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeRecipeModal()">✕</button>
+      </div>
+      <form id="form-recipe">
+        <input type="hidden" id="rec-id" value="" />
+        <div class="form-group">
+          <label for="rec-title">菜名</label>
+          <input type="text" id="rec-title" required />
+        </div>
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="rec-cat">分类</label>
+            <input type="text" id="rec-cat" value="家常菜" />
+          </div>
+          <div class="form-group">
+            <label for="rec-min">耗时（分钟）</label>
+            <input type="number" id="rec-min" value="20" min="1" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="rec-ings">食材（每行一项）</label>
+          <textarea id="rec-ings" class="rec-textarea" rows="3" placeholder="鸡蛋 3 个&#10;番茄 2 个"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="rec-steps">步骤</label>
+          <textarea id="rec-steps" class="rec-textarea" rows="4" placeholder="1. …"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeRecipeModal()">取消</button>
+          <button type="submit" class="btn btn-accent">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    let store = { recipes: [], shopping: [] };
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2200);
+    }
+
+    function switchTab(tab) {
+      document.getElementById("tab-recipes").classList.toggle("active", tab === "recipes");
+      document.getElementById("tab-shopping").classList.toggle("active", tab === "shopping");
+      document.getElementById("view-recipes").classList.toggle("hidden", tab !== "recipes");
+      document.getElementById("view-shopping").classList.toggle("hidden", tab !== "shopping");
+    }
+
+    async function loadData() {
+      const res = await fetch("/api/recipes/data");
+      store = await res.json();
+      renderRecipes();
+      renderShopping();
+    }
+
+    function renderRecipes() {
+      const grid = document.getElementById("recipe-grid");
+      if (!store.recipes.length) {
+        grid.innerHTML = '<div class="card text-muted">暂无菜谱，点击右上角「新建菜谱」添加。</div>';
+        return;
+      }
+      grid.innerHTML = store.recipes.map((r) => `
+        <div class="recipe-card">
+          <div class="recipe-top">
+            <div class="recipe-title">${esc(r.title)}</div>
+            <span class="circle-badge">${esc(r.category)} · ${r.prep_minutes} 分钟</span>
+          </div>
+          <div class="ing-tags">${(r.ingredients || []).map((i) => `<span class="ing-tag">${esc(i)}</span>`).join("")}</div>
+          <div class="recipe-steps">${esc(r.steps)}</div>
+          <div class="recipe-foot">
+            <button type="button" class="btn-action" onclick="addToShop('${r.id}')">食材加入采购</button>
+            <div class="row-actions">
+              <button type="button" class="btn-action" onclick="editRecipe('${r.id}')">编辑</button>
+              <button type="button" class="btn-action destructive" onclick="delRecipe('${r.id}')">删除</button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderShopping() {
+      const el = document.getElementById("shop-list");
+      if (!store.shopping.length) {
+        el.innerHTML = '<div class="list-row list-empty">采购清单为空</div>';
+        return;
+      }
+      el.innerHTML = store.shopping.map((it) => `
+        <div class="list-row">
+          <label class="shop-item ${it.done ? "done" : ""}">
+            <input type="checkbox" ${it.done ? "checked" : ""} onchange="toggleShop('${it.id}', this.checked)" />
+            <span>${esc(it.name)}</span>
+          </label>
+          <button type="button" class="btn-action destructive" onclick="delShop('${it.id}')">删除</button>
+        </div>
+      `).join("");
+    }
+
+    function openRecipeModal() {
+      document.getElementById("rec-id").value = "";
+      document.getElementById("modal-rec-title").textContent = "新建菜谱";
+      document.getElementById("form-recipe").reset();
+      document.getElementById("modal-recipe").classList.remove("hidden");
+    }
+
+    function editRecipe(id) {
+      const r = store.recipes.find((x) => x.id === id);
+      if (!r) return;
+      document.getElementById("rec-id").value = r.id;
+      document.getElementById("modal-rec-title").textContent = "编辑菜谱";
+      document.getElementById("rec-title").value = r.title;
+      document.getElementById("rec-cat").value = r.category;
+      document.getElementById("rec-min").value = r.prep_minutes;
+      document.getElementById("rec-ings").value = (r.ingredients || []).join("\n");
+      document.getElementById("rec-steps").value = r.steps || "";
+      document.getElementById("modal-recipe").classList.remove("hidden");
+    }
+
+    function closeRecipeModal() { document.getElementById("modal-recipe").classList.add("hidden"); }
+
+    async function delRecipe(id) {
+      if (!confirm("确定删除该菜谱吗？")) return;
+      await fetch(`/api/recipes/${id}`, { method: "DELETE" });
+      toast("已删除");
+      loadData();
+    }
+
+    async function addToShop(id) {
+      const res = await fetch(`/api/recipes/${id}/to-shopping`, { method: "POST" });
+      const data = await res.json();
+      toast(`已加入 ${data.added} 项食材到采购清单`);
+      loadData();
+    }
+
+    async function toggleShop(id, done) {
+      await fetch(`/api/recipes/shopping/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ done }),
+      });
+      loadData();
+    }
+
+    async function delShop(id) {
+      await fetch(`/api/recipes/shopping/${id}`, { method: "DELETE" });
+      loadData();
+    }
+
+    async function clearDone() {
+      await fetch("/api/recipes/shopping/clear-done", { method: "POST" });
+      toast("已清理完成项");
+      loadData();
+    }
+
+    document.getElementById("form-recipe").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("rec-id").value;
+      const payload = {
+        title: document.getElementById("rec-title").value,
+        category: document.getElementById("rec-cat").value,
+        prep_minutes: parseInt(document.getElementById("rec-min").value, 10) || 20,
+        ingredients: document.getElementById("rec-ings").value.split("\n"),
+        steps: document.getElementById("rec-steps").value,
+      };
+      await fetch(id ? `/api/recipes/${id}` : "/api/recipes", {
+        method: id ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      closeRecipeModal();
+      toast("菜谱已保存");
+      loadData();
+    });
+
+    document.getElementById("form-shop").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("shop-input");
+      if (!inp.value.trim()) return;
+      await fetch("/api/recipes/shopping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: inp.value.trim() }),
+      });
+      inp.value = "";
+      loadData();
+    });
+
+    loadData();
+  </script>
+</body>
+</html>

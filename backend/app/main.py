@@ -6,7 +6,7 @@ from fastapi.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .apps import mac_ai_assistant, smart_home_hub
+from .apps import family_recipes, mac_ai_assistant, smart_home_hub
 from .config import FRONTEND_DIR
 from .database import Base, engine, ensure_schema_migrations
 from .routers import admin, ai, auth, cwam, notes, notify, reader, relay, services, speedtest, studio, widgets
@@ -37,6 +37,7 @@ app.include_router(reader.router)
 app.include_router(admin.router)
 app.include_router(mac_ai_assistant.router)
 app.include_router(smart_home_hub.router)
+app.include_router(family_recipes.router)
 
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

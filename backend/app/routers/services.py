@@ -975,6 +975,9 @@ def builtin_mini_app(
     if slug == "smart-home-hub":
         from ..apps.smart_home_hub import render_page
         return render_page(service, identity)
+    if slug == "family-recipes":
+        from ..apps.family_recipes import render_page
+        return render_page(service, identity)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">
