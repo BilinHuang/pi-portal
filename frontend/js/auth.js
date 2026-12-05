@@ -21,8 +21,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Collapse/Expand Admin Switch Grid
-  document.getElementById("btn-toggle-switch-grid")?.addEventListener("click", () => {
-    document.getElementById("admin-switch-grid")?.classList.toggle("hidden");
+  document.getElementById("btn-toggle-switch-grid")?.addEventListener("click", (e) => {
+    const collapsed = document.getElementById("admin-switch-grid")?.classList.toggle("hidden");
+    e.currentTarget.textContent = collapsed ? "展开" : "收起";
   });
 
   // Modal helpers
@@ -393,11 +394,11 @@ async function loadAdminData() {
               hour: "2-digit",
               minute: "2-digit",
             });
-            let stateBadge = `<span style="color:#34d399;">${expTime} 到期</span>`;
+            let stateBadge = `<span class="text-success">${expTime} 到期</span>`;
             if (inv.is_used) {
-              stateBadge = `<span style="color:#94a3b8;">已用 (${Dashboard.escapeHtml(inv.used_by || "")})</span>`;
+              stateBadge = `<span class="text-muted">已用 (${Dashboard.escapeHtml(inv.used_by || "")})</span>`;
             } else if (inv.is_expired) {
-              stateBadge = `<span style="color:#f43f5e;">已过期</span>`;
+              stateBadge = `<span class="text-danger">已过期</span>`;
             }
             return `
               <div class="invite-pill ${inv.is_used || inv.is_expired ? "expired" : ""}">
@@ -405,7 +406,7 @@ async function loadAdminData() {
                 <span>[${Dashboard.escapeHtml(inv.user_tag)}]</span>
                 ${stateBadge}
                 <button class="btn-action" onclick="copyText('${Dashboard.escapeHtml(inv.code)}')">复制</button>
-                <button class="btn-action" style="color:#fb7185;" onclick="removeInvite(${inv.id})">✕</button>
+                <button class="btn-action destructive" aria-label="删除" onclick="removeInvite(${inv.id})">✕</button>
               </div>
             `;
           })
@@ -424,8 +425,8 @@ async function loadAdminData() {
             : `${u.ai_used_today} / ${u.ai_daily_limit} 次`;
           const roleBadge =
             u.role === "admin"
-              ? `<span class="circle-badge" style="background:rgba(245,158,11,0.15);color:#fbbf24;border:1px solid rgba(245,158,11,0.3);">管理员</span>`
-              : `<span style="color:var(--text-muted);font-size:0.78rem;">用户</span>`;
+              ? `<span class="circle-badge circle-admin">管理员</span>`
+              : `<span class="text-muted">用户</span>`;
           const pwdVal = u.password_plain || "-";
 
           return `
@@ -434,16 +435,16 @@ async function loadAdminData() {
               <td>${getCircleBadgeHtml(u.user_tag)}</td>
               <td>${roleBadge}</td>
               <td>
-                <div style="display:flex;align-items:center;gap:0.35rem;">
+                <div class="row-actions">
                   <code id="pwd-mask-${u.id}" data-plain="${Dashboard.escapeHtml(pwdVal)}" data-shown="0">••••••</code>
-                  <button class="btn-action" onclick="toggleShowPwd(${u.id})">👁️</button>
+                  <button class="btn-action" onclick="toggleShowPwd(${u.id})">显示</button>
                   <button class="btn-action" onclick="resetUserPassword(${u.id}, '${Dashboard.escapeHtml(u.username)}')">改密</button>
                 </div>
               </td>
               <td><code>${quotaText}</code></td>
               <td><code>${u.ai_rpm_limit} /分</code></td>
               <td>
-                <div style="display:flex;gap:0.35rem;">
+                <div class="row-actions">
                   <button class="btn-action" onclick="editUserAiQuota(${u.id}, ${u.ai_daily_limit}, ${u.ai_rpm_limit}, '${Dashboard.escapeHtml(u.user_tag)}')">设置</button>
                   ${
                     u.role !== "admin"
@@ -489,7 +490,7 @@ async function loadAdminData() {
           <td>
             <select
               onchange="Dashboard.setServicePlacement(${s.id}, { tier: this.value })"
-              style="background:#0f172a;color:#38bdf8;border:1px solid rgba(56,189,248,0.28);border-radius:6px;padding:3px 6px;font-size:0.78rem;font-weight:600;"
+              class="cell-select"
             >
               <option value="6+" ${s.tier === "6+" ? "selected" : ""}>公共基础 (6+)</option>
               <option value="9+" ${s.tier === "9+" ? "selected" : ""}>家庭共享 (9+)</option>
@@ -499,7 +500,7 @@ async function loadAdminData() {
             </select>
           </td>
           <td>
-            <div style="display:flex;align-items:center;gap:0.25rem;">
+            <div class="row-actions">
               <button class="btn-action" title="前移" onclick="Dashboard.setServicePlacement(${s.id}, { direction: 'up' })">↑</button>
               <input
                 type="number"
@@ -507,7 +508,7 @@ async function loadAdminData() {
                 min="0"
                 max="999"
                 onchange="Dashboard.setServicePlacement(${s.id}, { sort_order: parseInt(this.value, 10) || 0 })"
-                style="width:48px;background:#0f172a;color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:2px 5px;font-size:0.78rem;text-align:center;"
+                class="cell-num"
               />
               <button class="btn-action" title="后移" onclick="Dashboard.setServicePlacement(${s.id}, { direction: 'down' })">↓</button>
             </div>
@@ -517,7 +518,7 @@ async function loadAdminData() {
           <td>
             <select
               onchange="Dashboard.setServiceStatus(${s.id}, this.value)"
-              style="background:#0f172a;color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:3px 6px;font-size:0.78rem;"
+              class="cell-select"
             >
               <option value="active" ${s.status === "active" ? "selected" : ""}>运行中</option>
               <option value="disabled" ${s.status === "disabled" ? "selected" : ""}>已关闭</option>

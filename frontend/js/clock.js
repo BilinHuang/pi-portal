@@ -45,10 +45,7 @@ const WorldClock = {
         (z) => `
       <div class="clock-card" id="clock-card-${z.id}">
         <div class="clock-top">
-          <div class="clock-city">
-            <span id="clock-icon-${z.id}">☀️</span>
-            <span>${z.city}</span>
-          </div>
+          <div class="clock-city">${z.city}</div>
           <span class="clock-tz-badge" id="clock-offset-${z.id}">${z.utc_offset || z.timezone}</span>
         </div>
         <div class="clock-time" id="clock-time-${z.id}">--:--:--</div>
@@ -82,16 +79,11 @@ const WorldClock = {
           weekday: "short",
         }).format(now);
 
-        const hourNum = parseInt(timeStr.slice(0, 2), 10);
-        const isDay = hourNum >= 6 && hourNum < 19;
-
         const timeEl = document.getElementById(`clock-time-${z.id}`);
         const dateEl = document.getElementById(`clock-date-${z.id}`);
-        const iconEl = document.getElementById(`clock-icon-${z.id}`);
 
         if (timeEl) timeEl.textContent = timeStr;
         if (dateEl) dateEl.textContent = dateStr;
-        if (iconEl) iconEl.textContent = isDay ? "☀️" : "🌙";
       } catch (e) {
         // Fallback to server snapshot
       }
@@ -107,7 +99,7 @@ const WorldClock = {
         platformEl.textContent = sys.platform;
       }
       if (summaryEl) {
-        const tempPart = sys.temperature_c !== null ? ` · 🌡️ ${sys.temperature_c}°C` : "";
+        const tempPart = sys.temperature_c !== null ? ` · ${sys.temperature_c}°C` : "";
         summaryEl.textContent = `CPU ${sys.cpu_percent}% · RAM ${sys.memory.used_gb}/${sys.memory.total_gb}GB (${sys.memory.percent}%) · 存储 ${sys.storage.percent}%${tempPart}`;
       }
     } catch (e) {

@@ -1,19 +1,18 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="auto">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pi 5 Portal</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=2.3" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
 </head>
 <body>
   <div class="app-shell">
     <!-- Top Header -->
     <header class="top-nav">
       <div class="brand">
-        <div class="brand-logo">🍓</div>
         <div>
-          <h1 class="brand-title">Pi 5 Control Center</h1>
+          <h1 class="brand-title">Pi 5</h1>
           <div class="brand-meta" id="system-pill">
             <span class="status-dot"></span>
             <span id="sys-platform-text">已连接</span>
@@ -25,28 +24,18 @@
       <div class="nav-actions">
         <div class="user-menu-wrap" id="user-menu-wrap">
           <button type="button" class="identity-capsule" id="identity-capsule" aria-haspopup="true" aria-expanded="false">
-            <span class="capsule-avatar" id="capsule-avatar">👤</span>
+            <span class="capsule-avatar" id="capsule-avatar" aria-hidden="true">访</span>
             <span class="capsule-name" id="identity-name">访客</span>
-            <span class="capsule-arrow">▾</span>
+            <span class="capsule-arrow" aria-hidden="true"></span>
           </button>
 
           <!-- Dropdown Menu -->
           <div class="user-dropdown-menu hidden" id="user-dropdown-menu">
-            <button type="button" class="dropdown-item" id="menu-item-activate">
-              <span>🔑</span> 输入激活码
-            </button>
-            <button type="button" class="dropdown-item hidden" id="menu-item-admin">
-              <span>⚙️</span> 管理中心
-            </button>
-            <button type="button" class="dropdown-item" id="menu-item-login">
-              <span>👤</span> 登录
-            </button>
-            <button type="button" class="dropdown-item" id="menu-item-register">
-              <span>✨</span> 注册
-            </button>
-            <button type="button" class="dropdown-item hidden" id="menu-item-logout" style="color:#fb7185;">
-              <span>🚪</span> 退出登录
-            </button>
+            <button type="button" class="dropdown-item" id="menu-item-activate">输入激活码</button>
+            <button type="button" class="dropdown-item hidden" id="menu-item-admin">管理中心</button>
+            <button type="button" class="dropdown-item" id="menu-item-login">登录</button>
+            <button type="button" class="dropdown-item" id="menu-item-register">注册</button>
+            <button type="button" class="dropdown-item destructive hidden" id="menu-item-logout">退出登录</button>
           </div>
         </div>
       </div>
@@ -73,7 +62,7 @@
             直接调整各服务的所属分级（6+ ~ 18+）、分类内先后位置（↑ / ↓）及运行状态。
           </p>
         </div>
-        <button class="btn btn-outline" id="btn-toggle-switch-grid">收起 / 展开</button>
+        <button class="btn btn-outline" id="btn-toggle-switch-grid">收起</button>
       </div>
       <div class="admin-switch-grid" id="admin-switch-grid">
         <!-- Populated dynamically by dashboard.js -->
@@ -99,7 +88,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3>输入激活码</h3>
-        <button class="modal-close" data-close="modal-activate">✕</button>
+        <button type="button" class="modal-close" aria-label="关闭" data-close="modal-activate">✕</button>
       </div>
       <form id="form-activate">
         <div class="form-group" style="margin-top:0.75rem;">
@@ -124,7 +113,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3>账号登录</h3>
-        <button class="modal-close" data-close="modal-login">✕</button>
+        <button type="button" class="modal-close" aria-label="关闭" data-close="modal-login">✕</button>
       </div>
       <form id="form-login" style="margin-top:0.75rem;">
         <div class="form-group">
@@ -152,7 +141,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3>验证注册</h3>
-        <button class="modal-close" data-close="modal-register">✕</button>
+        <button type="button" class="modal-close" aria-label="关闭" data-close="modal-register">✕</button>
       </div>
       <form id="form-register" style="margin-top:0.75rem;">
         <div class="reg-row-2">
@@ -227,7 +216,7 @@
     <div class="modal-card modal-wide">
       <div class="modal-header">
         <h3>管理中心</h3>
-        <button class="modal-close" data-close="modal-admin">✕</button>
+        <button type="button" class="modal-close" aria-label="关闭" data-close="modal-admin">✕</button>
       </div>
 
       <div class="admin-tabs">
@@ -370,8 +359,8 @@
   <div class="toast hidden" id="toast"></div>
 
   <script src="/static/js/api.js?v=2.3"></script>
-  <script src="/static/js/clock.js?v=2.3"></script>
-  <script src="/static/js/dashboard.js?v=2.5"></script>
-  <script src="/static/js/auth.js?v=2.3"></script>
+  <script src="/static/js/clock.js?v=3.0"></script>
+  <script src="/static/js/dashboard.js?v=3.0"></script>
+  <script src="/static/js/auth.js?v=3.0"></script>
 </body>
 </html>

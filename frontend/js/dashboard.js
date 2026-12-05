@@ -41,21 +41,21 @@ const Dashboard = {
 
       if (auth.is_authenticated) {
         if (nameEl) nameEl.textContent = auth.username;
-        if (avatarEl) avatarEl.textContent = auth.role === "admin" ? "👑" : "👤";
+        if (avatarEl) avatarEl.textContent = (auth.username || "?").slice(0, 1).toUpperCase();
         menuItemLogin?.classList.add("hidden");
         menuItemRegister?.classList.add("hidden");
         menuItemLogout?.classList.remove("hidden");
         menuItemAdmin?.classList.toggle("hidden", auth.role !== "admin");
       } else if (auth.is_guest_activated) {
         if (nameEl) nameEl.textContent = "已授权访客";
-        if (avatarEl) avatarEl.textContent = "🎟️";
+        if (avatarEl) avatarEl.textContent = "客";
         menuItemLogin?.classList.remove("hidden");
         menuItemRegister?.classList.remove("hidden");
         menuItemLogout?.classList.remove("hidden");
         menuItemAdmin?.classList.add("hidden");
       } else {
         if (nameEl) nameEl.textContent = "访客";
-        if (avatarEl) avatarEl.textContent = "👤";
+        if (avatarEl) avatarEl.textContent = "访";
         menuItemLogin?.classList.remove("hidden");
         menuItemRegister?.classList.remove("hidden");
         menuItemLogout?.classList.add("hidden");
@@ -94,11 +94,11 @@ const Dashboard = {
               <span>${this.escapeHtml(svc.icon)}</span>
               <span>${this.escapeHtml(svc.name)}</span>
             </span>
-            <div style="display:flex;align-items:center;gap:0.3rem;">
+            <div class="switch-item-controls">
               <select
                 title="调整所属分级"
                 onchange="Dashboard.setServicePlacement(${svc.id}, { tier: this.value })"
-                style="background:#090d16;color:#cbd5e1;border:1px solid rgba(255,255,255,0.14);border-radius:6px;padding:2px 5px;font-size:0.72rem;outline:none;"
+                class="cell-select"
               >
                 ${this.tierOptions
                   .map(
@@ -111,14 +111,12 @@ const Dashboard = {
                 type="button"
                 class="btn-action"
                 title="在当前分类内前移"
-                style="padding:1px 5px;font-size:0.7rem;"
                 onclick="Dashboard.setServicePlacement(${svc.id}, { direction: 'up' })"
               >↑</button>
               <button
                 type="button"
                 class="btn-action"
                 title="在当前分类内后移"
-                style="padding:1px 5px;font-size:0.7rem;"
                 onclick="Dashboard.setServicePlacement(${svc.id}, { direction: 'down' })"
               >↓</button>
             </div>
