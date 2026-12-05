@@ -101,32 +101,29 @@ def launch_service(
 
 def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
     """Render the Node Announcements & Scratchpad Notes web application."""
-    visitor = identity.user.username if identity.user else "访客"
     return f"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="auto">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
   <style>
-    .notes-wrap {{
-      max-width: 980px;
-      width: 100%;
-      margin: 2rem auto;
-      padding: 0 1.25rem 3rem;
-    }}
-    .notes-hero {{
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 16px;
-      padding: 1.25rem 1.5rem;
-      margin-bottom: 1.25rem;
+    .notes-head {{
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 1rem;
+      gap: 0.75rem 1rem;
+      padding-top: 1.5rem;
+      margin-bottom: 1.25rem;
+    }}
+    .notes-head .large-title {{
+      margin-bottom: 0.15rem;
+    }}
+    .notes-subtitle {{
+      font-size: 0.86rem;
+      color: var(--text-muted);
     }}
     .notes-toolbar {{
       display: flex;
@@ -137,68 +134,68 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
       margin-bottom: 1.25rem;
     }}
     .filter-tabs {{
-      display: flex;
+      display: inline-flex;
       flex-wrap: wrap;
-      gap: 0.35rem;
-      background: rgba(15, 23, 42, 0.75);
-      padding: 0.28rem;
-      border-radius: 10px;
-      border: 1px solid var(--border-subtle);
+      gap: 2px;
+      background: var(--fill-soft);
+      padding: 2px;
+      border-radius: 9px;
     }}
     .tab-btn {{
       border: none;
       background: transparent;
-      color: var(--text-muted);
+      color: var(--text-main);
       font-size: 0.82rem;
-      font-weight: 600;
-      padding: 0.4rem 0.85rem;
+      font-weight: 500;
+      padding: 0.32rem 0.85rem;
       border-radius: 7px;
       cursor: pointer;
-      transition: all 0.15s ease;
-    }}
-    .tab-btn:hover {{
-      color: var(--text-main);
+      transition: background 0.18s ease, box-shadow 0.18s ease;
     }}
     .tab-btn.active {{
-      background: rgba(56, 189, 248, 0.18);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.32);
+      background: var(--seg-active);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
     }}
     .search-box {{
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid var(--border-subtle);
-      border-radius: 9px;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
       padding: 0.45rem 0.85rem;
       color: var(--text-main);
-      font-size: 0.84rem;
-      min-width: 210px;
+      font-size: 0.86rem;
+      min-width: 220px;
       outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }}
+    .search-box::placeholder {{
+      color: var(--text-faint);
     }}
     .search-box:focus {{
+      background: var(--bg-card);
       border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }}
     .note-grid {{
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
       gap: 1rem;
     }}
     .note-card {{
       background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
       padding: 1.15rem 1.25rem;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      transition: all 0.2s ease;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
     }}
     .note-card.pinned {{
-      border-color: rgba(56, 189, 248, 0.42);
-      background: linear-gradient(180deg, rgba(14, 165, 233, 0.08), rgba(17, 24, 39, 0.78));
+      box-shadow: inset 0 0 0 1.5px var(--accent-soft), var(--shadow-card);
     }}
     .note-card:hover {{
-      border-color: rgba(56, 189, 248, 0.32);
-      transform: translateY(-2px);
+      transform: translateY(-1px);
     }}
     .note-header {{
       display: flex;
@@ -208,140 +205,169 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
       margin-bottom: 0.55rem;
     }}
     .note-title {{
-      font-size: 0.98rem;
-      font-weight: 700;
-      color: #f8fafc;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-main);
       line-height: 1.35;
     }}
-    .note-badge {{
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 0.14rem 0.5rem;
-      border-radius: 6px;
-      white-space: nowrap;
+    .note-badges {{
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
       flex-shrink: 0;
     }}
+    .note-badge {{
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 0.12rem 0.52rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }}
+    .badge-pin {{
+      background: var(--accent-soft);
+      color: var(--accent);
+    }}
     .badge-bulletin {{
-      background: rgba(244, 63, 94, 0.16);
-      color: #fb7185;
-      border: 1px solid rgba(244, 63, 94, 0.35);
+      background: rgba(255, 59, 48, 0.12);
+      color: var(--danger);
     }}
     .badge-memo {{
-      background: rgba(56, 189, 248, 0.14);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: var(--accent-soft);
+      color: var(--accent);
     }}
     .badge-todo {{
-      background: rgba(16, 185, 129, 0.14);
-      color: #34d399;
-      border: 1px solid rgba(16, 185, 129, 0.3);
+      background: rgba(52, 199, 89, 0.14);
+      color: var(--success);
     }}
     .badge-code {{
-      background: rgba(168, 85, 247, 0.16);
-      color: #c084fc;
-      border: 1px solid rgba(168, 85, 247, 0.32);
+      background: rgba(175, 82, 222, 0.14);
+      color: #af52de;
     }}
     .note-body {{
-      font-size: 0.85rem;
-      color: #cbd5e1;
+      font-size: 0.88rem;
+      color: var(--text-muted);
       white-space: pre-wrap;
       word-break: break-word;
-      margin: 0.35rem 0 1rem;
+      margin: 0.3rem 0 1rem;
       flex: 1;
-      line-height: 1.55;
+      line-height: 1.58;
     }}
     .note-body.code-font {{
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      background: rgba(0, 0, 0, 0.35);
-      padding: 0.65rem 0.75rem;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      font-size: 0.8rem;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      background: var(--bg-inset);
+      color: var(--text-main);
+      padding: 0.7rem 0.85rem;
+      border-radius: var(--radius-ctl);
+      font-size: 0.82rem;
     }}
     .note-footer {{
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 0.74rem;
-      color: var(--text-muted);
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      padding-top: 0.65rem;
+      font-size: 0.76rem;
+      color: var(--text-faint);
+      border-top: 0.5px solid var(--separator);
+      padding-top: 0.7rem;
       gap: 0.5rem;
       flex-wrap: wrap;
+      font-variant-numeric: tabular-nums;
     }}
     .note-actions {{
       display: flex;
-      gap: 0.35rem;
+      gap: 0.3rem;
+      flex-wrap: wrap;
     }}
-    .btn-action {{
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border-subtle);
+    .notes-empty {{
+      grid-column: 1 / -1;
+      background: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
       color: var(--text-muted);
-      border-radius: 6px;
-      padding: 0.22rem 0.52rem;
-      font-size: 0.73rem;
-      cursor: pointer;
-      transition: all 0.15s ease;
+      text-align: center;
+      padding: 2.5rem 1rem;
+      font-size: 0.9rem;
     }}
-    .btn-action:hover {{
-      color: #fff;
-      border-color: rgba(56, 189, 248, 0.35);
-      background: rgba(56, 189, 248, 0.12);
+    .notes-textarea {{
+      width: 100%;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.65rem 0.75rem;
+      color: var(--text-main);
+      font-size: 0.9rem;
+      line-height: 1.55;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }}
+    .notes-textarea:focus {{
+      background: var(--bg-card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }}
+    .pin-switch-row {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.55rem 0.75rem;
+      background: var(--fill-soft);
+      border-radius: var(--radius-ctl);
+      margin-bottom: 1rem;
+      font-size: 0.88rem;
+    }}
+    @media (max-width: 600px) {{
+      .search-box {{ width: 100%; }}
     }}
   </style>
 </head>
 <body>
-  <div class="notes-wrap">
-    <div class="subapp-header">
-      <a href="/" class="btn btn-ghost">← 返回</a>
-      <span class="status-tag status-tag-active">节点便签</span>
-    </div>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
 
-    <div class="notes-hero">
-      <div style="display:flex;align-items:center;gap:0.9rem;">
-        <div class="subapp-icon" style="margin:0;">{service.icon}</div>
-        <div>
-          <h1 style="font-size:1.3rem;">{service.name}</h1>
-          <p class="subapp-desc" style="margin:0.15rem 0 0;">
-            记录公告、备忘、待办与常用命令。
-          </p>
-        </div>
+  <main class="app-shell">
+    <div class="notes-head">
+      <div>
+        <h1 class="large-title">{service.name}</h1>
+        <p class="notes-subtitle">记录公告、备忘、待办与常用命令</p>
       </div>
-      <button class="btn btn-accent" onclick="openNoteModal()">+ 新建便签</button>
+      <button type="button" class="btn btn-accent" onclick="openNoteModal()">新建便签</button>
     </div>
 
     <div class="notes-toolbar">
-      <div class="filter-tabs">
-        <button class="tab-btn active" onclick="setFilter('all', this)">全部</button>
-        <button class="tab-btn" onclick="setFilter('bulletin', this)">公告</button>
-        <button class="tab-btn" onclick="setFilter('memo', this)">备忘</button>
-        <button class="tab-btn" onclick="setFilter('todo', this)">待办</button>
-        <button class="tab-btn" onclick="setFilter('code', this)">命令</button>
+      <div class="filter-tabs" role="tablist">
+        <button type="button" class="tab-btn active" onclick="setFilter('all', this)">全部</button>
+        <button type="button" class="tab-btn" onclick="setFilter('bulletin', this)">公告</button>
+        <button type="button" class="tab-btn" onclick="setFilter('memo', this)">备忘</button>
+        <button type="button" class="tab-btn" onclick="setFilter('todo', this)">待办</button>
+        <button type="button" class="tab-btn" onclick="setFilter('code', this)">命令</button>
       </div>
       <input
         type="search"
         id="search-input"
         class="search-box"
-        placeholder="搜索..."
+        placeholder="搜索便签"
         oninput="loadNotes()"
       />
     </div>
 
-    <div class="note-grid" id="note-grid">正在加载...</div>
-  </div>
+    <div class="note-grid" id="note-grid">
+      <div class="notes-empty">正在加载…</div>
+    </div>
+  </main>
 
   <!-- Create / Edit Note Modal -->
   <div class="modal-backdrop hidden" id="modal-note">
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modal-note-heading">新建便签</h3>
-        <button class="modal-close" onclick="closeNoteModal()">✕</button>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeNoteModal()">✕</button>
       </div>
       <form id="form-note">
         <input type="hidden" id="note-id" value="" />
         <div class="form-group">
           <label for="note-cat">分类</label>
-          <select id="note-cat" style="width:100%;background:rgba(15,23,42,0.9);border:1px solid rgba(255,255,255,0.14);border-radius:8px;padding:0.55rem 0.75rem;color:#f1f5f9;font-size:0.88rem;">
+          <select id="note-cat" class="reg-select">
             <option value="bulletin">公告</option>
             <option value="memo" selected>备忘</option>
             <option value="todo">待办</option>
@@ -356,15 +382,18 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
           <label for="note-content">正文内容</label>
           <textarea
             id="note-content"
+            class="notes-textarea"
             rows="5"
-            style="width:100%;background:rgba(15,23,42,0.9);border:1px solid rgba(255,255,255,0.14);border-radius:8px;padding:0.65rem 0.75rem;color:#f1f5f9;font-size:0.88rem;line-height:1.5;resize:vertical;"
-            placeholder="输入内容..."
+            placeholder="输入内容…"
             required
           ></textarea>
         </div>
-        <div class="form-group" style="display:flex;align-items:center;gap:0.5rem;">
-          <input type="checkbox" id="note-pinned" style="width:auto;" />
-          <label for="note-pinned" style="margin:0;cursor:pointer;">置顶</label>
+        <div class="pin-switch-row">
+          <span>置顶显示</span>
+          <label class="switch">
+            <input type="checkbox" id="note-pinned" />
+            <span></span>
+          </label>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" onclick="closeNoteModal()">取消</button>
@@ -404,7 +433,7 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
       const grid = document.getElementById("note-grid");
 
       if (!Array.isArray(cachedNotes) || cachedNotes.length === 0) {{
-        grid.innerHTML = '<div style="color:var(--text-muted);grid-column:1/-1;text-align:center;padding:3rem;background:rgba(17,24,39,0.4);border-radius:14px;border:1px dashed rgba(255,255,255,0.08);">暂无便签</div>';
+        grid.innerHTML = '<div class="notes-empty">暂无便签</div>';
         return;
       }}
 
@@ -418,7 +447,7 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
       grid.innerHTML = cachedNotes
         .map((n) => {{
           const c = catMap[n.category] || catMap.memo;
-          const pinIcon = n.is_pinned ? "📌 " : "";
+          const pinBadge = n.is_pinned ? '<span class="note-badge badge-pin">置顶</span>' : "";
           const dt = n.updated_at
             ? new Date(n.updated_at).toLocaleString("zh-CN", {{
                 month: "2-digit",
@@ -432,18 +461,21 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
             <div class="note-card ${{n.is_pinned ? "pinned" : ""}}">
               <div>
                 <div class="note-header">
-                  <span class="note-title">${{pinIcon}}${{escapeHtml(n.title)}}</span>
-                  <span class="note-badge ${{c.cls}}">${{c.label}}</span>
+                  <span class="note-title">${{escapeHtml(n.title)}}</span>
+                  <div class="note-badges">
+                    ${{pinBadge}}
+                    <span class="note-badge ${{c.cls}}">${{c.label}}</span>
+                  </div>
                 </div>
                 <div class="${{bodyCls}}">${{escapeHtml(n.content)}}</div>
               </div>
               <div class="note-footer">
                 <span>${{escapeHtml(n.author)}} · ${{dt}}</span>
                 <div class="note-actions">
-                  <button class="btn-action" onclick="copyNote(${{n.id}})">复制</button>
-                  <button class="btn-action" onclick="editNote(${{n.id}})">编辑</button>
-                  <button class="btn-action" onclick="togglePin(${{n.id}})">${{n.is_pinned ? "取消置顶" : "置顶"}}</button>
-                  <button class="btn-action" style="color:#fb7185;" onclick="deleteNote(${{n.id}})">删除</button>
+                  <button type="button" class="btn-action" onclick="copyNote(${{n.id}})">复制</button>
+                  <button type="button" class="btn-action" onclick="editNote(${{n.id}})">编辑</button>
+                  <button type="button" class="btn-action" onclick="togglePin(${{n.id}})">${{n.is_pinned ? "取消置顶" : "置顶"}}</button>
+                  <button type="button" class="btn-action destructive" onclick="deleteNote(${{n.id}})">删除</button>
                 </div>
               </div>
             </div>
