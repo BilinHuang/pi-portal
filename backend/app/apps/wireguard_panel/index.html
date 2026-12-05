@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <style>
+    .wg-shell { max-width: 820px; padding-top: 1.5rem; }
+    .bin-row { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+    .seg-bar {
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      background: var(--fill-soft);
+      padding: 2px;
+      border-radius: 9px;
+      margin-bottom: 1rem;
+    }
+    .seg-bar button {
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 0.35rem 1rem;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .seg-bar button.active {
+      background: var(--seg-active);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+    }
+    .group-head { display: flex; justify-content: space-between; align-items: baseline; margin: 1.25rem 0 0.5rem; }
+    .group-head .group-title { margin: 0; }
+    .row-main { display: flex; flex-direction: column; gap: 0.12rem; }
+    .row-sub { font-size: 0.78rem; color: var(--text-muted); }
+    .yaml-box {
+      background: var(--bg-inset);
+      border-radius: 12px;
+      padding: 0.85rem 1rem;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.8rem;
+      white-space: pre;
+      overflow-x: auto;
+      margin-top: 0.75rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+
+  <main class="app-shell wg-shell">
+    <h1 class="large-title">__SERVICE_NAME__</h1>
+
+    <div class="bin-row">
+      <span class="status-tag status-tag-offline" id="bin-cf">cloudflared 检测中…</span>
+      <span class="status-tag status-tag-offline" id="bin-wg">wireguard-tools 检测中…</span>
+    </div>
+
+    <div class="seg-bar">
+      <button type="button" id="tab-cf" class="active" onclick="switchTab('cf')">Cloudflare Tunnel</button>
+      <button type="button" id="tab-wg" onclick="switchTab('wg')">WireGuard 节点</button>
+    </div>
+
+    <section id="view-cf">
+      <div class="group-head">
+        <h2 class="group-title">回环反代与 Access 入口</h2>
+        <button type="button" class="btn btn-plain hidden" id="btn-add-route" onclick="openModal('modal-route')">添加路由</button>
+      </div>
+      <div class="list-group" id="route-list"></div>
+      <section class="card" style="margin-top:1rem;">
+        <div class="group-head" style="margin:0;">
+          <div class="eyebrow">cloudflared ingress 配置预览</div>
+          <button type="button" class="btn-action" onclick="copyYaml()">复制配置</button>
+        </div>
+        <div class="yaml-box" id="yaml-preview"></div>
+      </section>
+    </section>
+
+    <section id="view-wg" class="hidden">
+      <div class="group-head">
+        <h2 class="group-title">WireGuard 客户端节点</h2>
+        <button type="button" class="btn btn-plain hidden" id="btn-add-peer" onclick="openModal('modal-peer')">添加节点</button>
+      </div>
+      <div class="list-group" id="peer-list"></div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop hidden" id="modal-route">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>添加 Tunnel 路由</h3>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal('modal-route')">✕</button>
+      </div>
+      <form id="form-route">
+        <div class="form-group"><label for="r-host">公网域名</label><input type="text" id="r-host" placeholder="app.example.com" required /></div>
+        <div class="form-group"><label for="r-svc">回环服务地址</label><input type="text" id="r-svc" placeholder="http://localhost:18001" required /></div>
+        <div class="list-row" style="padding:0.4rem 0;margin-bottom:0.8rem;">
+          <span>叠加 Cloudflare Access 邮箱门禁</span>
+          <label class="switch"><input type="checkbox" id="r-access" checked /><span></span></label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-route')">取消</button>
+          <button type="submit" class="btn btn-accent">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modal-peer">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>添加 WireGuard 节点</h3>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal('modal-peer')">✕</button>
+      </div>
+      <form id="form-peer">
+        <div class="form-group"><label for="p-name">设备名称</label><input type="text" id="p-name" placeholder="iPad Pro" required /></div>
+        <div class="form-group"><label for="p-ip">内网固定地址</label><input type="text" id="p-ip" placeholder="10.8.0.4/32" required /></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-peer')">取消</button>
+          <button type="submit" class="btn btn-accent">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    let state = { is_admin: false, routes: [], peers: [] };
+    function esc(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
+    function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2300);
+    }
+
+    function switchTab(t) {
+      document.getElementById("tab-cf").classList.toggle("active", t === "cf");
+      document.getElementById("tab-wg").classList.toggle("active", t === "wg");
+      document.getElementById("view-cf").classList.toggle("hidden", t !== "cf");
+      document.getElementById("view-wg").classList.toggle("hidden", t !== "wg");
+    }
+
+    async function loadState() {
+      const res = await fetch("/api/tunnel/state");
+      state = await res.json();
+      const cf = document.getElementById("bin-cf");
+      cf.className = `status-tag ${state.binaries.cloudflared ? "status-tag-active" : "status-tag-offline"}`;
+      cf.textContent = state.binaries.cloudflared ? "cloudflared 已安装" : "cloudflared 未检测到";
+      const wg = document.getElementById("bin-wg");
+      wg.className = `status-tag ${state.binaries.wg ? "status-tag-active" : "status-tag-offline"}`;
+      wg.textContent = state.binaries.wg ? "WireGuard 已安装" : "WireGuard 未检测到";
+
+      document.getElementById("btn-add-route").classList.toggle("hidden", !state.is_admin);
+      document.getElementById("btn-add-peer").classList.toggle("hidden", !state.is_admin);
+
+      document.getElementById("route-list").innerHTML = state.routes.map((r) => `
+        <div class="list-row">
+          <div class="row-main">
+            <strong>${esc(r.hostname)}</strong>
+            <span class="row-sub"><code>${esc(r.service)}</code>${r.cf_access ? " · Cloudflare Access" : ""}</span>
+          </div>
+          <div class="row-actions">
+            ${state.is_admin ? `
+              <label class="switch"><input type="checkbox" ${r.enabled ? "checked" : ""} onchange="toggleItem('routes','${r.id}',this.checked)" /><span></span></label>
+              <button type="button" class="btn-action destructive" onclick="delItem('routes','${r.id}')">删除</button>
+            ` : `<span class="status-tag ${r.enabled ? "status-tag-active" : "status-tag-disabled"}">${r.enabled ? "启用" : "停用"}</span>`}
+          </div>
+        </div>
+      `).join("");
+
+      const yamlLines = ["ingress:"];
+      state.routes.filter((r) => r.enabled).forEach((r) => {
+        yamlLines.push(`  - hostname: ${r.hostname}`);
+        yamlLines.push(`    service: ${r.service}`);
+      });
+      yamlLines.push("  - service: http_status:404");
+      document.getElementById("yaml-preview").textContent = yamlLines.join("\n");
+
+      document.getElementById("peer-list").innerHTML = state.peers.map((p) => `
+        <div class="list-row">
+          <div class="row-main">
+            <strong>${esc(p.name)}</strong>
+            <span class="row-sub"><code>${esc(p.allowed_ips)}</code></span>
+          </div>
+          <div class="row-actions">
+            ${state.is_admin ? `
+              <label class="switch"><input type="checkbox" ${p.enabled ? "checked" : ""} onchange="toggleItem('peers','${p.id}',this.checked)" /><span></span></label>
+              <button type="button" class="btn-action destructive" onclick="delItem('peers','${p.id}')">删除</button>
+            ` : `<span class="status-tag ${p.enabled ? "status-tag-active" : "status-tag-disabled"}">${p.enabled ? "启用" : "停用"}</span>`}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function copyYaml() {
+      navigator.clipboard.writeText(document.getElementById("yaml-preview").textContent).then(() => toast("已复制 ingress 配置"));
+    }
+
+    async function toggleItem(kind, id, enabled) {
+      await fetch(`/api/tunnel/${kind}/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      loadState();
+    }
+    async function delItem(kind, id) {
+      await fetch(`/api/tunnel/${kind}/${id}`, { method: "DELETE" });
+      loadState();
+    }
+
+    document.getElementById("form-route").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await fetch("/api/tunnel/routes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          hostname: document.getElementById("r-host").value,
+          service: document.getElementById("r-svc").value,
+          cf_access: document.getElementById("r-access").checked,
+        }),
+      });
+      e.target.reset();
+      closeModal("modal-route");
+      loadState();
+    });
+
+    document.getElementById("form-peer").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await fetch("/api/tunnel/peers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: document.getElementById("p-name").value,
+          allowed_ips: document.getElementById("p-ip").value,
+        }),
+      });
+      e.target.reset();
+      closeModal("modal-peer");
+      loadState();
+    });
+
+    loadState();
+  </script>
+</body>
+</html>
