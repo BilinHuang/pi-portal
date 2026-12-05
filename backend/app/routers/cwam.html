@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CWAM 追踪</title><link rel="stylesheet" href="/static/css/style.css"></head><body><main class="app-shell"><a href="/">← 返回 Portal</a>    <section class="admin-switch-panel" id="cwam-panel" aria-label="CWAM 分数追踪">
+      <div class="admin-switch-header">
+        <div><h2>CWAM 分数追踪</h2><strong id="cwam-score" style="font-size:2rem">—</strong>
+        <p id="cwam-time"></p></div>
+        <button id="cwam-refresh" class="btn btn-outline">手动更新</button>
+      </div>
+      <p id="cwam-status" role="status"></p>
+      <canvas id="cwam-chart" style="width:100%;height:150px" aria-label="CWAM 阶梯趋势，变化明细见下方"></canvas>
+      <div id="cwam-changes"></div>
+      <h3>检测记录</h3><div id="cwam-records"></div>
+    </section>
+
+<section class="admin-switch-panel"><h2>自动检查窗口</h2><p>悉尼时间 · 起止日均包含在内 · 启用期间每小时检查一次</p><div id="window-list"></div><button class="btn btn-outline" id="add-window">新增窗口</button><p id="window-status" role="status"></p></section></main><script src="/static/js/cwam.js?v=2"></script></body></html>

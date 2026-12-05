@@ -172,6 +172,8 @@ def seed():
                 "status": "active",
                 "sort_order": 1,
             },
+            dict(slug="cwam", name="CWAM 追踪", description="成绩变化与考试检查窗口", icon="📈",
+                 tier="15+", target_url="/apps/cwam", open_in_new_tab=False, status="active", sort_order=3),
             {
                 "slug": "wireguard-panel",
                 "name": "网络隧道",

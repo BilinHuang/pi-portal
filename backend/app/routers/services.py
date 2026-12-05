@@ -915,6 +915,9 @@ def builtin_mini_app(
     if not service or not can_launch_service(identity, service):
         raise HTTPException(status_code=404, detail="Not Found")
 
+    if slug == "cwam":
+        from pathlib import Path
+        return Path(__file__).with_name("cwam.html").read_text(encoding="utf-8")
     if slug == "pi-status-note":
         return _render_notes_app(service, identity)
     if slug == "speedtest-node":

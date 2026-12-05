@@ -85,3 +85,38 @@ cwamEl("refresh").onclick = async function () {
   } catch { cwamEl("status").textContent = "请求失败"; }
   finally { this.disabled = false; }
 };
+
+function editWindow(row = {term:"",start:"",end:"",enabled:true}) {
+  const form = document.createElement("form");
+  form.className = "admin-inline-form";
+  form.innerHTML = '<label>学期 <input name="term" maxlength="64" required></label> <label>开始 <input type="date" name="start" required></label> <label>结束 <input type="date" name="end" required></label> <label><input type="checkbox" name="enabled"> 启用</label> <button class="btn btn-outline">保存</button>';
+  for (const name of ["term","start","end"]) form.elements[name].value = row[name];
+  form.elements.enabled.checked = !!row.enabled;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const data = Object.fromEntries(new FormData(form));
+      data.enabled = form.elements.enabled.checked;
+      const res = await fetch("/api/v1/cwam/windows" + (row.id ? "/" + row.id : ""), {
+        method: row.id ? "PUT" : "POST", headers: {"Content-Type":"application/json"}, body:JSON.stringify(data)
+      });
+      if (!res.ok) throw Error("保存失败，请检查日期和权限");
+      document.querySelector("#window-status").textContent = "窗口已保存";
+      await loadWindows();
+    } catch (err) { document.querySelector("#window-status").textContent = err.message; }
+    finally { button.disabled = false; }
+  };
+  document.querySelector("#window-list").append(form);
+}
+async function loadWindows() {
+  const response = await fetch("/api/v1/cwam/windows");
+  if (!response.ok) throw Error("读取窗口失败");
+  const rows = await response.json();
+  document.querySelector("#window-list").replaceChildren();
+  rows.forEach(editWindow);
+}
+document.querySelector("#add-window").onclick = () => editWindow();
+loadWindows().catch(err => document.querySelector("#window-status").textContent = err.message);
+loadCwam();
