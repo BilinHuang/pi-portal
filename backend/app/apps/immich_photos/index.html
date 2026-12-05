@@ -15,54 +15,55 @@
       padding-top: 1.5rem;
       margin-bottom: 1rem;
     }
-    .photo-head .large-title { margin-bottom: 0; }
+    .photo-head .large-title { margin-bottom: 0.1rem; }
+    .photo-sub { font-size: 0.82rem; color: var(--text-muted); }
     .upload-card {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 0.65rem;
-      margin-bottom: 1.15rem;
+      margin-bottom: 1rem;
     }
-    .upload-card input[type="text"], .photo-search {
+    .upload-card input, .filter-row select, .filter-row input {
       background: var(--fill-soft);
       border: 1px solid transparent;
       border-radius: var(--radius-ctl);
-      padding: 0.45rem 0.75rem;
+      padding: 0.44rem 0.75rem;
       color: var(--text-main);
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       outline: none;
     }
-    .upload-card input[type="text"]:focus, .photo-search:focus {
+    .upload-card input:focus, .filter-row select:focus, .filter-row input:focus {
       background: var(--bg-card);
       border-color: var(--accent);
       box-shadow: 0 0 0 3px var(--accent-soft);
     }
-    .toolbar {
+    .filter-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 0.65rem;
+      gap: 0.6rem;
       margin-bottom: 1rem;
     }
-    .pill-row { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-    .pill-tab {
-      border: none;
-      background: var(--fill-soft);
+    .date-group-title {
+      font-size: 1rem;
+      font-weight: 600;
       color: var(--text-main);
-      padding: 0.3rem 0.8rem;
-      border-radius: 999px;
-      font-size: 0.82rem;
-      font-weight: 500;
-      cursor: pointer;
+      margin: 1.4rem 0 0.6rem;
+      font-variant-numeric: tabular-nums;
     }
-    .pill-tab.active { background: var(--accent); color: #fff; }
-    .photo-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-      gap: 0.75rem;
+    .masonry {
+      column-count: 4;
+      column-gap: 0.75rem;
     }
+    @media (max-width: 900px) { .masonry { column-count: 3; } }
+    @media (max-width: 600px) { .masonry { column-count: 2; } }
     .photo-tile {
+      break-inside: avoid;
+      display: block;
+      width: 100%;
+      margin-bottom: 0.75rem;
       background: var(--bg-card);
       border-radius: 14px;
       overflow: hidden;
@@ -77,18 +78,18 @@
     .photo-tile img {
       display: block;
       width: 100%;
-      aspect-ratio: 1 / 1;
-      object-fit: cover;
+      height: auto;
       background: var(--bg-inset);
     }
     .photo-cap {
-      padding: 0.5rem 0.65rem;
-      font-size: 0.78rem;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.76rem;
       color: var(--text-muted);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      display: flex;
+      justify-content: space-between;
+      gap: 0.4rem;
     }
+    .photo-cap span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lightbox-img {
       width: 100%;
       max-height: 68vh;
@@ -113,24 +114,29 @@
 
   <main class="app-shell">
     <div class="photo-head">
-      <h1 class="large-title">__SERVICE_NAME__</h1>
-      <span class="secondary" id="photo-total">0 张照片</span>
+      <div>
+        <h1 class="large-title">__SERVICE_NAME__</h1>
+        <p class="photo-sub" id="dir-meta">低内存目录直扫 · EXIF 时间线</p>
+      </div>
+      <span class="circle-badge" id="photo-total">0 张照片</span>
     </div>
 
     <section class="card upload-card">
       <input type="file" id="file-picker" accept="image/*" multiple class="hidden" />
-      <button type="button" class="btn btn-accent" onclick="document.getElementById('file-picker').click()">上传照片</button>
-      <input type="text" id="upload-album" value="默认" placeholder="相册名称" />
-      <input type="text" id="upload-caption" placeholder="可选备注" />
+      <button type="button" class="btn btn-accent" onclick="document.getElementById('file-picker').click()">批量上传</button>
+      <input type="text" id="upload-album" value="默认" placeholder="目标相册目录" />
       <span class="secondary" id="upload-status"></span>
     </section>
 
-    <div class="toolbar">
-      <div class="pill-row" id="album-pills"></div>
-      <input type="search" id="photo-search" class="photo-search" placeholder="搜索文件名或备注" oninput="loadPhotos()" />
+    <div class="filter-row">
+      <div class="row-actions">
+        <select id="f-album" onchange="loadPhotos()"><option value="all">全部相册</option></select>
+        <select id="f-month" onchange="loadPhotos()"><option value="all">全部月份</option></select>
+      </div>
+      <input type="search" id="f-search" placeholder="搜索文件名或日期" oninput="loadPhotos()" />
     </div>
 
-    <div class="photo-grid" id="photo-grid"></div>
+    <div id="timeline-root"></div>
   </main>
 
   <div class="modal-backdrop hidden" id="lightbox" onclick="if(event.target===this) closeLightbox()">
@@ -153,7 +159,6 @@
   <div class="toast hidden" id="toast"></div>
 
   <script>
-    let currentAlbum = "all";
     let items = [];
 
     function esc(s) {
@@ -168,46 +173,71 @@
     }
 
     async function loadPhotos() {
-      const q = document.getElementById("photo-search").value.trim();
-      const res = await fetch(`/api/photos?album=${encodeURIComponent(currentAlbum)}&q=${encodeURIComponent(q)}`);
+      const album = document.getElementById("f-album").value || "all";
+      const month = document.getElementById("f-month").value || "all";
+      const q = document.getElementById("f-search").value.trim();
+      const params = new URLSearchParams({ album, month, q });
+      const res = await fetch(`/api/photos?${params}`);
       const data = await res.json();
       items = data.items || [];
+
       document.getElementById("photo-total").textContent = `${data.total || 0} 张照片`;
+      document.getElementById("dir-meta").textContent =
+        `${data.webp_thumbs ? "WebP 缩略图已启用" : "原图直出模式"} · ${data.photos_dir}`;
 
-      const albums = ["all", ...(data.albums || [])];
-      document.getElementById("album-pills").innerHTML = albums.map((a) => `
-        <button type="button" class="pill-tab ${a === currentAlbum ? "active" : ""}" onclick="selectAlbum('${esc(a)}')">
-          ${a === "all" ? "全部" : esc(a)}
-        </button>
-      `).join("");
+      const albSel = document.getElementById("f-album");
+      const prevA = albSel.value;
+      albSel.innerHTML = '<option value="all">全部相册</option>' +
+        (data.albums || []).map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
+      if ([...albSel.options].some((o) => o.value === prevA)) albSel.value = prevA;
 
-      const grid = document.getElementById("photo-grid");
+      const monSel = document.getElementById("f-month");
+      const prevM = monSel.value;
+      monSel.innerHTML = '<option value="all">全部月份</option>' +
+        (data.months || []).map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+      if ([...monSel.options].some((o) => o.value === prevM)) monSel.value = prevM;
+
+      const root = document.getElementById("timeline-root");
       if (!items.length) {
-        grid.innerHTML = '<div class="card text-muted" style="grid-column:1/-1;text-align:center;">暂无照片，点击上方「上传照片」导入。</div>';
+        root.innerHTML = '<div class="card text-muted" style="text-align:center;">暂无照片，可直接放入目录或点击「批量上传」。</div>';
         return;
       }
-      grid.innerHTML = items.map((it, i) => `
-        <button type="button" class="photo-tile" onclick="openLightbox(${i})">
-          <img src="/api/photos/file/${encodeURIComponent(it.stored_name)}" loading="lazy" alt="${esc(it.orig_name)}" />
-          <div class="photo-cap">${esc(it.caption || it.orig_name)}</div>
-        </button>
+
+      const byDate = new Map();
+      items.forEach((it, idx) => {
+        const key = it.taken_date || "未知日期";
+        if (!byDate.has(key)) byDate.set(key, []);
+        byDate.get(key).push({ ...it, _idx: idx });
+      });
+
+      root.innerHTML = [...byDate.entries()].map(([date, list]) => `
+        <h2 class="date-group-title">${esc(date)}</h2>
+        <div class="masonry">
+          ${list.map((it) => `
+            <button type="button" class="photo-tile" onclick="openLightbox(${it._idx})">
+              <img src="/api/photos/thumb?path=${encodeURIComponent(it.rel_path)}" loading="lazy" alt="${esc(it.name)}" />
+              <div class="photo-cap">
+                <span>${esc(it.name)}</span>
+                <span>${esc(it.album)}</span>
+              </div>
+            </button>
+          `).join("")}
+        </div>
       `).join("");
     }
-
-    function selectAlbum(a) { currentAlbum = a; loadPhotos(); }
 
     function openLightbox(idx) {
       const it = items[idx];
       if (!it) return;
-      const url = `/api/photos/file/${encodeURIComponent(it.stored_name)}`;
-      document.getElementById("lb-title").textContent = it.caption || it.orig_name;
+      const url = `/api/photos/file?path=${encodeURIComponent(it.rel_path)}`;
+      document.getElementById("lb-title").textContent = it.name;
       document.getElementById("lb-img").src = url;
       document.getElementById("lb-download").href = url;
-      document.getElementById("lb-download").download = it.orig_name;
-      document.getElementById("lb-info").textContent = `${it.album} · ${it.size_kb} KB · ${new Date(it.uploaded_at).toLocaleString("zh-CN")}`;
+      document.getElementById("lb-download").download = it.name;
+      document.getElementById("lb-info").textContent = `${it.album} · ${it.taken_date} · ${it.size_kb} KB`;
       document.getElementById("lb-delete").onclick = async () => {
         if (!confirm("确定删除这张照片吗？")) return;
-        await fetch(`/api/photos/${it.id}`, { method: "DELETE" });
+        await fetch(`/api/photos/file?path=${encodeURIComponent(it.rel_path)}`, { method: "DELETE" });
         closeLightbox();
         toast("照片已删除");
         loadPhotos();
@@ -221,13 +251,12 @@
       const files = Array.from(e.target.files || []);
       if (!files.length) return;
       const album = document.getElementById("upload-album").value.trim() || "默认";
-      const caption = document.getElementById("upload-caption").value.trim();
       const status = document.getElementById("upload-status");
       let ok = 0;
       for (let i = 0; i < files.length; i++) {
         status.textContent = `正在上传 ${i + 1}/${files.length}…`;
         const f = files[i];
-        const res = await fetch(`/api/photos/upload?filename=${encodeURIComponent(f.name)}&album=${encodeURIComponent(album)}&caption=${encodeURIComponent(caption)}`, {
+        const res = await fetch(`/api/photos/upload?filename=${encodeURIComponent(f.name)}&album=${encodeURIComponent(album)}`, {
           method: "POST",
           body: f,
         });

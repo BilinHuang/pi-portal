@@ -1,11 +1,12 @@
-"""Private Photos API router and page renderer."""
+"""Private Photos (12+) — low-memory NVMe directory scanner, WebP thumbnails & EXIF timeline."""
 from __future__ import annotations
 
-import json
+import hashlib
+import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
@@ -19,10 +20,16 @@ from ...models import Service
 router = APIRouter(prefix="/api/photos", tags=["immich-photos"])
 
 APP_DATA_DIR = DATA_DIR / "immich_photos"
-UPLOADS_DIR = APP_DATA_DIR / "uploads"
-INDEX_FILE = APP_DATA_DIR / "index.json"
+PHOTOS_ROOT = Path(os.getenv("PORTAL_PHOTOS_DIR", str(APP_DATA_DIR / "uploads")))
+THUMBS_DIR = APP_DATA_DIR / "thumbs"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}
-MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_UPLOAD_BYTES = 30 * 1024 * 1024
+
+try:
+    from PIL import Image, ImageOps  # type: ignore
+    HAS_PIL = True
+except Exception:
+    HAS_PIL = False
 
 
 def _require_access(identity: CurrentIdentity, db: Session) -> None:
@@ -31,40 +38,103 @@ def _require_access(identity: CurrentIdentity, db: Session) -> None:
         raise HTTPException(status_code=404, detail="Not Found")
 
 
-def _load_index() -> List[Dict[str, Any]]:
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    if INDEX_FILE.exists():
+def _safe_resolve(rel_path: str) -> Path:
+    root = PHOTOS_ROOT.resolve()
+    target = (root / rel_path.lstrip("/\\")).resolve()
+    if target != root and not str(target).startswith(str(root) + "/"):
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not target.is_file() or target.suffix.lower() not in IMAGE_EXTS:
+        raise HTTPException(status_code=404, detail="Not Found")
+    return target
+
+
+def _extract_taken_date(path: Path) -> str:
+    """Return YYYY-MM-DD from EXIF DateTimeOriginal when available, else file mtime."""
+    if HAS_PIL and path.suffix.lower() in {".jpg", ".jpeg", ".webp"}:
         try:
-            return json.loads(INDEX_FILE.read_text(encoding="utf-8"))
+            with Image.open(path) as img:
+                exif = img.getexif()
+                raw_dt = exif.get(36867) or exif.get(306)
+                if isinstance(raw_dt, str) and len(raw_dt) >= 10:
+                    return raw_dt[:10].replace(":", "-")
         except Exception:
             pass
-    return []
+    return datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).strftime("%Y-%m-%d")
 
 
-def _save_index(items: List[Dict[str, Any]]) -> None:
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    INDEX_FILE.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+def _ensure_webp_thumb(path: Path, rel_path: str) -> Optional[Path]:
+    if not HAS_PIL:
+        return None
+    THUMBS_DIR.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha1(f"{rel_path}:{path.stat().st_mtime_ns}".encode("utf-8")).hexdigest()[:16]
+    thumb_path = THUMBS_DIR / f"{digest}.webp"
+    if thumb_path.is_file():
+        return thumb_path
+    try:
+        with Image.open(path) as img:
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((640, 640))
+            if img.mode not in ("RGB", "RGBA"):
+                img = img.convert("RGB")
+            img.save(thumb_path, format="WEBP", quality=78, method=4)
+        return thumb_path
+    except Exception:
+        return None
 
 
 @router.get("")
 def list_photos(
     album: str = Query(default="all"),
+    month: str = Query(default="all"),
     q: str = Query(default=""),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    items = _load_index()
-    albums = sorted({it.get("album", "默认") for it in items})
+    PHOTOS_ROOT.mkdir(parents=True, exist_ok=True)
+    root = PHOTOS_ROOT.resolve()
+
+    all_items: List[Dict[str, Any]] = []
+    albums_set = set()
+    months_set = set()
+
+    for p in root.rglob("*"):
+        if not p.is_file() or p.name.startswith(".") or p.suffix.lower() not in IMAGE_EXTS:
+            continue
+        rel = str(p.relative_to(root)).replace("\\", "/")
+        parts = p.relative_to(root).parts
+        alb = parts[0] if len(parts) > 1 else "默认"
+        taken_date = _extract_taken_date(p)
+        ym = taken_date[:7]
+        albums_set.add(alb)
+        months_set.add(ym)
+        all_items.append(
+            {
+                "rel_path": rel,
+                "name": p.name,
+                "album": alb,
+                "taken_date": taken_date,
+                "month": ym,
+                "size_kb": round(p.stat().st_size / 1024, 1),
+            }
+        )
+
+    all_items.sort(key=lambda x: (x["taken_date"], x["name"]), reverse=True)
     ql = q.strip().lower()
-    filtered = []
-    for it in items:
-        if album != "all" and it.get("album", "默认") != album:
-            continue
-        if ql and ql not in (it.get("caption", "") + it.get("orig_name", "") + it.get("album", "")).lower():
-            continue
-        filtered.append(it)
-    return {"albums": albums, "items": filtered, "total": len(items)}
+    filtered = [
+        it for it in all_items
+        if (album == "all" or it["album"] == album)
+        and (month == "all" or it["month"] == month)
+        and (not ql or ql in (it["name"] + " " + it["album"] + " " + it["taken_date"]).lower())
+    ]
+    return {
+        "photos_dir": str(root),
+        "webp_thumbs": HAS_PIL,
+        "albums": sorted(albums_set),
+        "months": sorted(months_set, reverse=True),
+        "items": filtered,
+        "total": len(all_items),
+    }
 
 
 @router.post("/upload")
@@ -72,7 +142,6 @@ async def upload_photo(
     request: Request,
     filename: str = Query(..., min_length=1),
     album: str = Query(default="默认"),
-    caption: str = Query(default=""),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
@@ -81,64 +150,59 @@ async def upload_photo(
     if not raw:
         raise HTTPException(status_code=400, detail="文件内容为空")
     if len(raw) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="单张图片不能超过 25 MB")
+        raise HTTPException(status_code=413, detail="单张图片不能超过 30 MB")
 
-    safe_orig = Path(filename).name
-    ext = Path(safe_orig).suffix.lower()
+    safe_name = Path(filename).name
+    ext = Path(safe_name).suffix.lower()
     if ext not in IMAGE_EXTS:
         raise HTTPException(status_code=400, detail=f"不支持的图片格式: {ext or '未知'}")
 
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    pid = uuid.uuid4().hex[:12]
-    stored_name = f"{pid}{ext}"
-    (UPLOADS_DIR / stored_name).write_bytes(raw)
-
-    record = {
-        "id": pid,
-        "stored_name": stored_name,
-        "orig_name": safe_orig,
-        "album": album.strip() or "默认",
-        "caption": caption.strip(),
-        "size_kb": round(len(raw) / 1024, 1),
-        "uploaded_at": datetime.now(timezone.utc).isoformat(),
-    }
-    items = _load_index()
-    items.insert(0, record)
-    _save_index(items)
-    return record
+    safe_album = Path(album.strip() or "默认").name
+    dest_dir = PHOTOS_ROOT / safe_album
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / safe_name
+    if dest.exists():
+        dest = dest_dir / f"{Path(safe_name).stem}_{uuid.uuid4().hex[:6]}{ext}"
+    dest.write_bytes(raw)
+    rel = str(dest.relative_to(PHOTOS_ROOT)).replace("\\", "/")
+    _ensure_webp_thumb(dest, rel)
+    return {"ok": True, "rel_path": rel}
 
 
-@router.get("/file/{stored_name}")
-def get_photo_file(
-    stored_name: str,
+@router.get("/thumb")
+def get_photo_thumb(
+    path: str = Query(...),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    safe = Path(stored_name).name
-    target = (UPLOADS_DIR / safe).resolve()
-    if not str(target).startswith(str(UPLOADS_DIR.resolve())) or not target.is_file():
-        raise HTTPException(status_code=404, detail="Not Found")
+    target = _safe_resolve(path)
+    thumb = _ensure_webp_thumb(target, path)
+    if thumb and thumb.is_file():
+        return FileResponse(str(thumb), media_type="image/webp")
     return FileResponse(str(target))
 
 
-@router.delete("/{photo_id}")
-def delete_photo(
-    photo_id: str,
+@router.get("/file")
+def get_photo_file(
+    path: str = Query(...),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    items = _load_index()
-    kept = []
-    for it in items:
-        if it["id"] == photo_id:
-            fpath = UPLOADS_DIR / Path(it["stored_name"]).name
-            if fpath.is_file():
-                fpath.unlink(missing_ok=True)
-        else:
-            kept.append(it)
-    _save_index(kept)
+    target = _safe_resolve(path)
+    return FileResponse(str(target), filename=target.name)
+
+
+@router.delete("/file")
+def delete_photo(
+    path: str = Query(...),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+):
+    _require_access(identity, db)
+    target = _safe_resolve(path)
+    target.unlink(missing_ok=True)
     return {"ok": True}
 
 
