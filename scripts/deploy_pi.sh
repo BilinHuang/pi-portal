@@ -17,8 +17,8 @@ source .venv/bin/activate
 pip install --upgrade pip
 pip install -r backend/requirements.txt
 
-echo "2. 初始化 SQLite WAL 数据库与种子数据..."
-python backend/seed_data.py
+echo "2. 初始化生产 SQLite WAL 数据库与服务注册（停用历史演示激活码）..."
+python backend/seed_data.py --revoke-demo-codes
 
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 

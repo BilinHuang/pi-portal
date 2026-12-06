@@ -1,13 +1,24 @@
-"""Database seeding script for Pi Stealth Portal.
+"""Database initialization & service registration script for Pi Stealth Portal.
 
-Creates or updates:
-- Default users: `admin` (`admin123`) and `guest_user` (`user123`)
-- Pre-configured services including Story Studio (`story-studio`) and 3-Tier Novel Reader (`novel-reader`) under `18+`
-- Pre-configured activation codes
-- Default sample announcements & notes for 'pi-status-note'
+Production mode (default):
+- Applies schema creation and migrations
+- Creates an initial admin account ONLY if no admin exists yet, using
+  PORTAL_INIT_ADMIN_PASSWORD or a freshly generated random password
+- Syncs built-in & modular service definitions from APP_REGISTRY
+- Seeds sample notes only if the notes table is empty
+- Never creates demo accounts or demo activation codes
+
+Demo mode (`--demo` or `PORTAL_SEED_DEMO=1`):
+- Additionally creates demo `guest_user` and sample activation codes for local testing
+
+Cleanup helper (`--revoke-demo-codes`):
+- Deactivates any known legacy demo activation codes on an existing instance
 """
 from __future__ import annotations
 
+import argparse
+import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -21,35 +32,75 @@ from backend.app.database import Base, SessionLocal, engine, ensure_schema_migra
 from backend.app.models import ActivationCode, Note, Service, User
 from backend.app.security import hash_password
 
+DEMO_ACTIVATION_CODES = [
+    {
+        "code": "PASS-18-UNLIMITED",
+        "description": "全功能通行码（解锁全部分区）",
+        "grant_tier": "*",
+        "grant_service_slug": None,
+        "max_uses": -1,
+    },
+    {
+        "code": "ONLY-18-INFINITE",
+        "description": "私密专区激活码",
+        "grant_tier": "18+",
+        "grant_service_slug": None,
+        "max_uses": -1,
+    },
+    {
+        "code": "PASS-15-LIMIT3",
+        "description": "限用 3 次：日常、云端与核心网络",
+        "grant_tier": "<=15+",
+        "grant_service_slug": None,
+        "max_uses": 3,
+    },
+    {
+        "code": "PASS-12-ONETIME",
+        "description": "单次激活码：日常与云端开发",
+        "grant_tier": "<=12+",
+        "grant_service_slug": None,
+        "max_uses": 1,
+    },
+    {
+        "code": "PASS-APP-SECRET",
+        "description": "限用 5 次：仅解锁『私人影院』",
+        "grant_tier": None,
+        "grant_service_slug": "midnight-cinema",
+        "max_uses": 5,
+    },
+]
 
-def seed():
+
+def seed(include_demo: bool = False, revoke_demo_codes: bool = False) -> None:
     Base.metadata.create_all(bind=engine)
     ensure_schema_migrations()
     db = SessionLocal()
 
     try:
-        # 1. Seed Users
-        users_data = [
-            ("admin", "admin123", "admin", "管理员"),
-            ("guest_user", "user123", "user", "测试"),
-        ]
-        for username, pwd, role, tag in users_data:
-            existing_user = db.query(User).filter(User.username == username).first()
-            if not existing_user:
-                db.add(
-                    User(
-                        username=username,
-                        password_hash=hash_password(pwd),
-                        password_plain="",
-                        role=role,
-                        user_tag=tag,
-                    )
+        # 1. Production-safe initial admin bootstrap (only if no admin exists)
+        existing_admin = db.query(User).filter(User.role == "admin").first()
+        if not existing_admin:
+            admin_username = os.getenv("PORTAL_INIT_ADMIN_USER", "admin").strip() or "admin"
+            env_pwd = os.getenv("PORTAL_INIT_ADMIN_PASSWORD", "").strip()
+            generated = False
+            if not env_pwd:
+                env_pwd = secrets.token_urlsafe(16)
+                generated = True
+            db.add(
+                User(
+                    username=admin_username,
+                    password_hash=hash_password(env_pwd),
+                    role="admin",
+                    user_tag="管理员",
+                )
+            )
+            if generated:
+                print(
+                    f"[INIT] Created initial admin '{admin_username}' with one-time generated password: {env_pwd}\n"
+                    "       Please sign in and change this password immediately."
                 )
             else:
-                if getattr(existing_user, "password_plain", ""):
-                    existing_user.password_plain = ""
-                if getattr(existing_user, "user_tag", "普通") in (None, "", "普通"):
-                    existing_user.user_tag = tag
+                print(f"[INIT] Created initial admin '{admin_username}' using PORTAL_INIT_ADMIN_PASSWORD.")
 
         # 2. Seed core built-in services + modular apps from centralized APP_REGISTRY
         services_data = [
@@ -137,60 +188,44 @@ def seed():
                 existing_svc.icon = s_data["icon"]
                 existing_svc.name = s_data["name"]
                 existing_svc.description = s_data["description"]
-                # Ensure story-studio and novel-reader are migrated to 18+ if they were previously in 6+
                 if s_data["slug"] in ("story-studio", "novel-reader") and existing_svc.tier == "6+":
                     existing_svc.tier = "18+"
                     existing_svc.sort_order = s_data["sort_order"]
 
-        # 3. Seed Activation Codes
-        codes_data = [
-            {
-                "code": "PASS-18-UNLIMITED",
-                "description": "全功能通行码（解锁全部分区）",
-                "grant_tier": "*",
-                "grant_service_slug": None,
-                "max_uses": -1,
-            },
-            {
-                "code": "ONLY-18-INFINITE",
-                "description": "私密专区激活码",
-                "grant_tier": "18+",
-                "grant_service_slug": None,
-                "max_uses": -1,
-            },
-            {
-                "code": "PASS-15-LIMIT3",
-                "description": "限用 3 次：日常、云端与核心网络",
-                "grant_tier": "<=15+",
-                "grant_service_slug": None,
-                "max_uses": 3,
-            },
-            {
-                "code": "PASS-12-ONETIME",
-                "description": "单次激活码：日常与云端开发",
-                "grant_tier": "<=12+",
-                "grant_service_slug": None,
-                "max_uses": 1,
-            },
-            {
-                "code": "PASS-APP-SECRET",
-                "description": "限用 5 次：仅解锁『私人影院』",
-                "grant_tier": None,
-                "grant_service_slug": "midnight-cinema",
-                "max_uses": 5,
-            },
-        ]
-
-        for c_data in codes_data:
-            existing_code = (
+        # 3. Optional demo data (strictly opt-in via --demo / PORTAL_SEED_DEMO=1)
+        demo_code_names = [c["code"] for c in DEMO_ACTIVATION_CODES]
+        if include_demo:
+            if not db.query(User).filter(User.username == "guest_user").first():
+                demo_pwd = os.getenv("PORTAL_DEMO_USER_PASSWORD", "user123")
+                db.add(
+                    User(
+                        username="guest_user",
+                        password_hash=hash_password(demo_pwd),
+                        role="user",
+                        user_tag="测试",
+                    )
+                )
+            for c_data in DEMO_ACTIVATION_CODES:
+                if not db.query(ActivationCode).filter(ActivationCode.code == c_data["code"]).first():
+                    db.add(ActivationCode(**c_data))
+        else:
+            active_demo_codes = (
                 db.query(ActivationCode)
-                .filter(ActivationCode.code == c_data["code"])
-                .first()
+                .filter(ActivationCode.code.in_(demo_code_names), ActivationCode.is_active == True)
+                .all()
             )
-            if not existing_code:
-                db.add(ActivationCode(**c_data))
+            if revoke_demo_codes and active_demo_codes:
+                for ac in active_demo_codes:
+                    ac.is_active = False
+                print(f"[SECURITY] Revoked {len(active_demo_codes)} legacy demo activation code(s).")
+            elif active_demo_codes:
+                names = ", ".join(ac.code for ac in active_demo_codes)
+                print(
+                    f"[WARNING] Active demo activation codes detected in database: {names}\n"
+                    "          Run with --revoke-demo-codes (or disable them in Admin Center) before exposing publicly."
+                )
 
-        # 4. Seed sample Notes
+        # 4. Seed sample Notes only when empty
         if db.query(Note).count() == 0:
             sample_notes = [
                 Note(
@@ -209,22 +244,28 @@ def seed():
                     is_pinned=True,
                     author="admin",
                 ),
-                Note(
-                    title="近期待办",
-                    content="1. 配置 Cloudflare Tunnel 域名绑定\n2. 调试内网测速模块稳定性",
-                    category="todo",
-                    priority="normal",
-                    is_pinned=False,
-                    author="admin",
-                ),
             ]
             db.add_all(sample_notes)
 
         db.commit()
-        print("✅ 数据同步与服务注册完成！")
+        mode_label = "demo" if include_demo else "production"
+        print(f"✅ 数据同步与服务注册完成（mode={mode_label}）！")
     finally:
         db.close()
 
 
 if __name__ == "__main__":
-    seed()
+    parser = argparse.ArgumentParser(description="Initialize Pi Stealth Portal database")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        default=os.getenv("PORTAL_SEED_DEMO", "").strip().lower() in ("1", "true", "yes"),
+        help="Include demo user and demo activation codes (for local testing only)",
+    )
+    parser.add_argument(
+        "--revoke-demo-codes",
+        action="store_true",
+        help="Deactivate any legacy demo activation codes already present in the database",
+    )
+    args = parser.parse_args()
+    seed(include_demo=args.demo, revoke_demo_codes=args.revoke_demo_codes)
