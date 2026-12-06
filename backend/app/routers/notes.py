@@ -23,6 +23,24 @@ def _require_notes_available(
     return identity
 
 
+def _require_notes_writer(
+    identity: CurrentIdentity = Depends(_require_notes_available),
+) -> CurrentIdentity:
+    """Require an authenticated account for any write operation on notes."""
+    if not identity.is_authenticated or not identity.user:
+        raise HTTPException(status_code=401, detail="请先登录账号后再编辑或发布便签")
+    return identity
+
+
+def _ensure_can_modify_note(identity: CurrentIdentity, note: Note) -> None:
+    if identity.is_admin:
+        return
+    if note.category == "bulletin":
+        raise HTTPException(status_code=403, detail="仅管理员可修改或删除公告")
+    if not identity.user or note.author != identity.user.username:
+        raise HTTPException(status_code=403, detail="仅作者本人或管理员可修改该便签")
+
+
 class NoteCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=120)
     content: str = Field(..., min_length=1, max_length=10000)
@@ -64,7 +82,7 @@ def list_notes(
     identity: CurrentIdentity = Depends(_require_notes_available),
     db: Session = Depends(get_db),
 ):
-    """List notes ordered by pinned status first, then most recently updated."""
+    """List notes ordered by pinned status first, then most recently updated (6+ read-only)."""
     query = db.query(Note)
     if category and category != "all":
         query = query.filter(Note.category == category)
@@ -81,18 +99,24 @@ def list_notes(
 @router.post("")
 def create_note(
     payload: NoteCreate,
-    identity: CurrentIdentity = Depends(_require_notes_available),
+    identity: CurrentIdentity = Depends(_require_notes_writer),
     db: Session = Depends(get_db),
 ):
-    """Create a new announcement or note."""
-    author_name = identity.user.username if identity.user else "访客 (Guest)"
+    """Create a new note (authenticated users; bulletins and pinning are admin-only)."""
+    if not identity.is_admin:
+        if payload.category == "bulletin":
+            raise HTTPException(status_code=403, detail="仅管理员可发布公告")
+        if payload.is_pinned:
+            raise HTTPException(status_code=403, detail="仅管理员可置顶便签")
+
+    author_name = identity.user.username
     now = datetime.now(timezone.utc)
     note = Note(
         title=payload.title.strip(),
         content=payload.content.strip(),
         category=payload.category,
         priority=payload.priority,
-        is_pinned=payload.is_pinned,
+        is_pinned=payload.is_pinned if identity.is_admin else False,
         author=author_name,
         created_at=now,
         updated_at=now,
@@ -107,13 +131,20 @@ def create_note(
 def update_note(
     note_id: int,
     payload: NoteUpdate,
-    identity: CurrentIdentity = Depends(_require_notes_available),
+    identity: CurrentIdentity = Depends(_require_notes_writer),
     db: Session = Depends(get_db),
 ):
-    """Update an existing note."""
+    """Update an existing note (author or admin; bulletins and pinning are admin-only)."""
     note = db.query(Note).filter(Note.id == note_id).first()
     if not note:
         raise HTTPException(status_code=404, detail="Not Found")
+
+    _ensure_can_modify_note(identity, note)
+    if not identity.is_admin:
+        if payload.category == "bulletin":
+            raise HTTPException(status_code=403, detail="仅管理员可将便签设为公告")
+        if payload.is_pinned is not None and payload.is_pinned != bool(note.is_pinned):
+            raise HTTPException(status_code=403, detail="仅管理员可调整置顶状态")
 
     if payload.title is not None:
         note.title = payload.title.strip()
@@ -123,7 +154,7 @@ def update_note(
         note.category = payload.category
     if payload.priority is not None:
         note.priority = payload.priority
-    if payload.is_pinned is not None:
+    if payload.is_pinned is not None and identity.is_admin:
         note.is_pinned = payload.is_pinned
 
     note.updated_at = datetime.now(timezone.utc)
@@ -135,10 +166,12 @@ def update_note(
 @router.patch("/{note_id}/pin")
 def toggle_pin_note(
     note_id: int,
-    identity: CurrentIdentity = Depends(_require_notes_available),
+    identity: CurrentIdentity = Depends(_require_notes_writer),
     db: Session = Depends(get_db),
 ):
-    """Toggle pinned status for a note."""
+    """Toggle pinned status for a note (admin-only)."""
+    if not identity.is_admin:
+        raise HTTPException(status_code=403, detail="仅管理员可置顶或取消置顶")
     note = db.query(Note).filter(Note.id == note_id).first()
     if not note:
         raise HTTPException(status_code=404, detail="Not Found")
@@ -151,13 +184,14 @@ def toggle_pin_note(
 @router.delete("/{note_id}")
 def delete_note(
     note_id: int,
-    identity: CurrentIdentity = Depends(_require_notes_available),
+    identity: CurrentIdentity = Depends(_require_notes_writer),
     db: Session = Depends(get_db),
 ):
-    """Delete a note by ID."""
+    """Delete a note by ID (author or admin; bulletins are admin-only)."""
     note = db.query(Note).filter(Note.id == note_id).first()
     if not note:
         raise HTTPException(status_code=404, detail="Not Found")
+    _ensure_can_modify_note(identity, note)
     db.delete(note)
     db.commit()
     return {"success": True}
