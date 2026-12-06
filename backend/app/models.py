@@ -120,3 +120,30 @@ class Note(Base):
     author = Column(String(50), nullable=False, default="节点管理员")
     created_at = Column(DateTime, default=utc_now, nullable=False)
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class TunnelRoute(Base):
+    """SQLite route ledger for Cloudflare Tunnel ingress and Access status."""
+
+    __tablename__ = "tunnel_routes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    hostname = Column(String(160), unique=True, nullable=False, index=True)
+    service_url = Column(String(240), nullable=False)
+    cf_access = Column(Boolean, nullable=False, default=True)
+    wake_unit = Column(String(64), nullable=True, default="")
+    category = Column(String(24), nullable=False, default="web")  # 'web' | 'proxy'
+    note = Column(String(200), nullable=False, default="")
+    source = Column(String(24), nullable=False, default="local")  # 'local' | 'cloudflare'
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class TunnelSetting(Base):
+    """Key-value JSON settings store for Cloudflare API & Sydney sing-box proxy."""
+
+    __tablename__ = "tunnel_settings"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(Text, nullable=False, default="{}")
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)

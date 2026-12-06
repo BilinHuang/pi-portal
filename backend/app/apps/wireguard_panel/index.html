@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/css/style.css?v=3.2" />
   <script src="/static/js/appearance.js?v=1"></script>
   <style>
-    .wg-shell { max-width: 820px; padding-top: 1.5rem; }
+    .tn-shell { max-width: 880px; padding-top: 1.5rem; }
     .bin-row { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
     .seg-bar {
       display: inline-grid;
@@ -16,15 +16,15 @@
       background: var(--fill-soft);
       padding: 2px;
       border-radius: 9px;
-      margin-bottom: 1rem;
+      margin-bottom: 1.25rem;
     }
     .seg-bar button {
       border: none;
       background: transparent;
       color: var(--text-main);
-      font-size: 0.85rem;
+      font-size: 0.86rem;
       font-weight: 500;
-      padding: 0.35rem 1rem;
+      padding: 0.4rem 1.1rem;
       border-radius: 7px;
       cursor: pointer;
     }
@@ -33,95 +33,322 @@
       font-weight: 600;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
     }
-    .group-head { display: flex; justify-content: space-between; align-items: baseline; margin: 1.25rem 0 0.5rem; }
+    .group-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin: 1.35rem 0 0.55rem; }
     .group-head .group-title { margin: 0; }
-    .row-main { display: flex; flex-direction: column; gap: 0.12rem; }
-    .row-sub { font-size: 0.78rem; color: var(--text-muted); }
-    .yaml-box {
-      background: var(--bg-inset);
-      border-radius: 12px;
-      padding: 0.85rem 1rem;
-      font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      font-size: 0.8rem;
-      white-space: pre;
-      overflow-x: auto;
-      margin-top: 0.75rem;
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .metric-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 0.9rem 1rem;
+    }
+    .metric-label { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem; }
+    .metric-val { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .metric-sub { font-size: 0.74rem; color: var(--text-muted); margin-top: 0.2rem; }
+    .channel-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.9rem;
+      margin-bottom: 1rem;
+    }
+    .channel-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 1.1rem 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .channel-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+    .channel-title { font-size: 0.98rem; font-weight: 600; }
+    .channel-meta { font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; }
+    .channel-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: auto; padding-top: 0.3rem; }
+    .row-main { display: flex; flex-direction: column; gap: 0.18rem; min-width: 0; }
+    .row-title-line { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .row-sub { font-size: 0.78rem; color: var(--text-muted); word-break: break-all; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.1rem 0.48rem;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 500;
+      background: var(--fill-soft);
       color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .pill-ok { color: var(--success); background: rgba(52, 199, 89, 0.14); }
+    .pill-warn { color: var(--warning); background: rgba(255, 149, 0, 0.14); }
+    .pill-danger { color: var(--danger); background: rgba(255, 59, 48, 0.14); }
+    .pill-accent { color: var(--accent); background: var(--accent-soft); }
+    .sub-box {
+      background: var(--bg-inset);
+      border-radius: 10px;
+      padding: 0.65rem 0.85rem;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.78rem;
+      word-break: break-all;
+      color: var(--text-muted);
+      margin-top: 0.4rem;
+    }
+    .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .inline-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.45rem 0;
+      font-size: 0.86rem;
+    }
+    @media (max-width: 720px) {
+      .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .channel-grid { grid-template-columns: 1fr; }
+      .form-grid-2 { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
   <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
 
-  <main class="app-shell wg-shell">
+  <main class="app-shell tn-shell">
     <h1 class="large-title">__SERVICE_NAME__</h1>
 
     <div class="bin-row">
-      <span class="status-tag status-tag-offline" id="bin-cf">cloudflared 检测中…</span>
-      <span class="status-tag status-tag-offline" id="bin-wg">wireguard-tools 检测中…</span>
+      <span class="status-tag status-tag-offline" id="badge-cf">cloudflared 检测中…</span>
+      <span class="status-tag status-tag-offline" id="badge-sb">sing-box 检测中…</span>
     </div>
 
     <div class="seg-bar">
-      <button type="button" id="tab-cf" class="active" onclick="switchTab('cf')">Cloudflare Tunnel</button>
-      <button type="button" id="tab-wg" onclick="switchTab('wg')">WireGuard 节点</button>
+      <button type="button" id="tab-cf" class="active">Cloudflare 入口总览</button>
+      <button type="button" id="tab-proxy">悉尼回程代理</button>
     </div>
 
+    <!-- ==================== TAB 1: Cloudflare 入口总览 ==================== -->
     <section id="view-cf">
+      <div class="metric-grid">
+        <div class="metric-card">
+          <div class="metric-label">cloudflared 进程</div>
+          <div class="metric-val" id="cf-state">—</div>
+          <div class="metric-sub" id="cf-pid">PID —</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">连续在线时长</div>
+          <div class="metric-val" id="cf-uptime">—</div>
+          <div class="metric-sub">systemd 实时状态</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">内存占用</div>
+          <div class="metric-val" id="cf-mem">—</div>
+          <div class="metric-sub">Token 远程托管模式</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">已登记公网入口</div>
+          <div class="metric-val" id="cf-route-count">0</div>
+          <div class="metric-sub" id="cf-route-live">监听中 0</div>
+        </div>
+      </div>
+
       <div class="group-head">
-        <h2 class="group-title">回环反代与 Access 入口</h2>
-        <button type="button" class="btn btn-plain hidden" id="btn-add-route" onclick="openModal('modal-route')">添加路由</button>
+        <h2 class="group-title">公网路由台账</h2>
+        <div class="inline-actions">
+          <a class="btn btn-outline" id="btn-cf-dash" href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">Cloudflare 控制台</a>
+          <button type="button" class="btn btn-outline hidden" id="btn-cf-api">CF API 同步</button>
+          <button type="button" class="btn btn-accent hidden" id="btn-add-route">添加路由</button>
+        </div>
       </div>
       <div class="list-group" id="route-list"></div>
-      <section class="card" style="margin-top:1rem;">
-        <div class="group-head" style="margin:0;">
-          <div class="eyebrow">cloudflared ingress 配置预览</div>
-          <button type="button" class="btn-action" onclick="copyYaml()">复制配置</button>
+
+      <section class="card hidden" id="cf-api-card" style="margin-top:1rem;">
+        <div class="group-head" style="margin:0 0 0.75rem;">
+          <div>
+            <div class="eyebrow">Cloudflare Tunnel &amp; DNS API（进阶联动）</div>
+            <div class="row-sub" id="cf-api-status">未配置 API Token</div>
+          </div>
+          <div class="inline-actions">
+            <button type="button" class="btn-action" id="btn-cf-pull">从 CF 拉取路由</button>
+            <button type="button" class="btn-action" id="btn-cf-push">推送台账至 CF</button>
+          </div>
         </div>
-        <div class="yaml-box" id="yaml-preview"></div>
+        <form id="form-cf-api">
+          <div class="form-grid-2">
+            <div class="form-group"><label for="cf-account-id">Account ID</label><input type="text" id="cf-account-id" placeholder="Cloudflare Account ID" /></div>
+            <div class="form-group"><label for="cf-tunnel-id">Tunnel ID</label><input type="text" id="cf-tunnel-id" placeholder="Raspberry Pi SYD Tunnel UUID" /></div>
+            <div class="form-group"><label for="cf-zone-id">Zone ID（按需 DDNS 用）</label><input type="text" id="cf-zone-id" placeholder="域名 Zone ID" /></div>
+            <div class="form-group"><label for="cf-token">API Token（留空保持不变）</label><input type="password" id="cf-token" placeholder="Tunnel + DNS 编辑权限 Token" autocomplete="new-password" /></div>
+          </div>
+          <div class="form-group"><label for="cf-dash-url">Zero Trust 控制台快捷链接</label><input type="url" id="cf-dash-url" placeholder="https://one.dash.cloudflare.com/" /></div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-accent">保存 API 配置</button>
+          </div>
+        </form>
       </section>
     </section>
 
-    <section id="view-wg" class="hidden">
-      <div class="group-head">
-        <h2 class="group-title">WireGuard 客户端节点</h2>
-        <button type="button" class="btn btn-plain hidden" id="btn-add-peer" onclick="openModal('modal-peer')">添加节点</button>
+    <!-- ==================== TAB 2: 悉尼回程代理 ==================== -->
+    <section id="view-proxy" class="hidden">
+      <div class="metric-grid">
+        <div class="metric-card">
+          <div class="metric-label">直连通道倒计时</div>
+          <div class="metric-val" id="px-countdown">已关闭</div>
+          <div class="metric-sub" id="px-direct-sub">默认不监听端口</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">活跃连接</div>
+          <div class="metric-val" id="px-conns">0</div>
+          <div class="metric-sub" id="px-api-sub">sing-box 运行态</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">今日 / 本月流量</div>
+          <div class="metric-val" id="px-today">0 B</div>
+          <div class="metric-sub" id="px-month">本月 0 B</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">悉尼家宽出口 IP</div>
+          <div class="metric-val" id="px-ip">未探测</div>
+          <div class="metric-sub">已自动脱敏展示</div>
+        </div>
       </div>
-      <div class="list-group" id="peer-list"></div>
+
+      <div class="channel-grid">
+        <div class="channel-card">
+          <div class="channel-top">
+            <div class="channel-title">主通道 · CF Tunnel 穿透</div>
+            <span class="status-tag status-tag-offline" id="svc-cf-tag">检测中</span>
+          </div>
+          <div class="channel-meta" id="ch-cf-meta">
+            VLESS + WebSocket · 仅监听本机回环，零公网端口暴露。
+          </div>
+          <div class="channel-actions">
+            <button type="button" class="btn-action" id="btn-copy-cf-uri">复制 CF 节点链接</button>
+          </div>
+        </div>
+
+        <div class="channel-card">
+          <div class="channel-top">
+            <div class="channel-title">备选通道 · 悉尼家宽直连</div>
+            <span class="status-tag status-tag-disabled" id="svc-direct-tag">已关闭</span>
+          </div>
+          <div class="channel-meta" id="ch-direct-meta">
+            VLESS + Reality · 平时停机不暴露端口与家宽 IP，需要低延迟时按需开启。
+          </div>
+          <div class="channel-actions">
+            <select id="direct-hours" class="admin-select-sm hidden">
+              <option value="2">开启 2 小时</option>
+              <option value="4" selected>开启 4 小时</option>
+              <option value="8">开启 8 小时</option>
+            </select>
+            <button type="button" class="btn btn-accent hidden" id="btn-direct-start">一键开启直连</button>
+            <button type="button" class="btn btn-outline hidden" id="btn-direct-stop">立即关闭直连</button>
+            <button type="button" class="btn-action" id="btn-copy-direct-uri">复制直连链接</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="card" style="margin-bottom:1rem;">
+        <div class="group-head" style="margin:0 0 0.5rem;">
+          <div>
+            <div class="eyebrow">客户端一键下发（Clash Mihomo / OpenClash · Shadowrocket）</div>
+            <div class="row-sub">自动编排「🇦🇺 悉尼家宽」策略组，仅 AI 服务与澳洲银行/政务走家宽，保护 NBN 上行</div>
+          </div>
+          <div class="inline-actions">
+            <button type="button" class="btn-action hidden" id="btn-rotate-token">重置订阅 Token</button>
+          </div>
+        </div>
+        <div class="inline-actions" style="margin-top:0.5rem;">
+          <button type="button" class="btn btn-accent" id="btn-copy-clash">复制 Clash 订阅</button>
+          <button type="button" class="btn btn-outline" id="btn-copy-sr">复制 Shadowrocket 订阅</button>
+          <a class="btn btn-outline" id="btn-open-clash" href="#">唤起 Clash 导入</a>
+          <a class="btn btn-outline" id="btn-open-sr" href="#">唤起 Shadowrocket</a>
+        </div>
+        <div class="sub-box" id="sub-preview">加载订阅链接中…</div>
+      </section>
+
+      <section class="card hidden" id="proxy-admin-card">
+        <div class="group-head" style="margin:0 0 0.75rem;">
+          <div>
+            <div class="eyebrow">双通道参数与安全凭证管理</div>
+            <div class="row-sub" id="px-cred-hint">UUID / Reality 公钥加载中…</div>
+          </div>
+          <div class="inline-actions">
+            <button type="button" class="btn-action" id="btn-export-units">生成 sing-box 配置与服务</button>
+            <button type="button" class="btn-action destructive" id="btn-rotate-creds">轮换 UUID / WS / Reality 密钥</button>
+          </div>
+        </div>
+        <form id="form-proxy-cfg">
+          <div class="form-grid-2">
+            <div class="form-group"><label for="p-cf-sub">CF 代理子域名（须豁免 Access）</label><input type="text" id="p-cf-sub" required /></div>
+            <div class="form-group"><label for="p-cf-ip">CF 优选 IP / 域名（可选，保留原 SNI/Host）</label><input type="text" id="p-cf-ip" placeholder="留空直连子域名，或填测速优选 IP" /></div>
+            <div class="form-group"><label for="p-cf-port">CF 通道本机监听端口</label><input type="number" id="p-cf-port" min="1024" max="65535" required /></div>
+            <div class="form-group"><label for="p-ws-path">WebSocket 路径</label><input type="text" id="p-ws-path" required /></div>
+
+            <div class="form-group"><label for="p-dir-sub">直连子域名（DNS Only 灰云）</label><input type="text" id="p-dir-sub" required /></div>
+            <div class="form-group"><label for="p-sni">Reality 拟态 SNI</label><input type="text" id="p-sni" placeholder="www.apple.com" required /></div>
+            <div class="form-group"><label for="p-dir-lport">直连本机监听端口</label><input type="number" id="p-dir-lport" min="1024" max="65535" required /></div>
+            <div class="form-group"><label for="p-dir-pport">路由器转发公网端口</label><input type="number" id="p-dir-pport" min="1024" max="65535" required /></div>
+
+            <div class="form-group"><label for="p-auto-hours">直连默认自动关闭（小时）</label><input type="number" id="p-auto-hours" min="1" max="24" required /></div>
+            <div class="form-group"><label for="p-idle-mins">直连无连接自动休眠（分钟，0 关闭）</label><input type="number" id="p-idle-mins" min="0" max="240" required /></div>
+          </div>
+          <div class="form-group">
+            <label for="p-policy-mode">Clash 策略组模式</label>
+            <select id="p-policy-mode" class="reg-select">
+              <option value="select">select（手动切换主/直连）</option>
+              <option value="fallback">fallback（直连开启时优先命中，否则回落 CF）</option>
+              <option value="url-test">url-test（自动延迟优选）</option>
+            </select>
+          </div>
+          <div class="switch-row">
+            <span>开启直连时自动调用 Cloudflare API 更新按需 DDNS（DNS Only）</span>
+            <label class="switch"><input type="checkbox" id="p-ddns" /><span></span></label>
+          </div>
+          <div class="switch-row">
+            <span>关闭直连时自动清理直连子域 DNS 记录（隐藏家宽 IP）</span>
+            <label class="switch"><input type="checkbox" id="p-ddns-clean" /><span></span></label>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-accent">保存配置并重载 sing-box</button>
+          </div>
+        </form>
+        <div class="sub-box hidden" id="export-cmd-box"></div>
+      </section>
     </section>
   </main>
 
+  <!-- Add / Edit Route Modal -->
   <div class="modal-backdrop hidden" id="modal-route">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>添加 Tunnel 路由</h3>
-        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal('modal-route')">✕</button>
+        <h3 id="modal-route-title">添加 Tunnel 路由</h3>
+        <button type="button" class="modal-close" aria-label="关闭" id="btn-close-route">✕</button>
       </div>
       <form id="form-route">
-        <div class="form-group"><label for="r-host">公网域名</label><input type="text" id="r-host" placeholder="app.example.com" required /></div>
-        <div class="form-group"><label for="r-svc">回环服务地址</label><input type="text" id="r-svc" placeholder="http://localhost:18001" required /></div>
-        <div class="list-row" style="padding:0.4rem 0;margin-bottom:0.8rem;">
-          <span>叠加 Cloudflare Access 邮箱门禁</span>
+        <input type="hidden" id="r-id" />
+        <div class="form-group"><label for="r-host">公网域名</label><input type="text" id="r-host" placeholder="dashboard.yellowbilly.world" required /></div>
+        <div class="form-group"><label for="r-svc">本地目标地址</label><input type="text" id="r-svc" placeholder="http://localhost:8000" required /></div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="r-cat">路由用途</label>
+            <select id="r-cat" class="reg-select">
+              <option value="web">Web 服务入口</option>
+              <option value="proxy">代理数据通道（须豁免 Access）</option>
+            </select>
+          </div>
+          <div class="form-group"><label for="r-unit">联动 systemd 单元（可选）</label><input type="text" id="r-unit" placeholder="vaultwarden / sing-box-cf" /></div>
+        </div>
+        <div class="form-group"><label for="r-note">备注</label><input type="text" id="r-note" placeholder="简要说明" /></div>
+        <div class="switch-row" style="margin-bottom:0.6rem;">
+          <span>标记已开启 Cloudflare Access 门禁</span>
           <label class="switch"><input type="checkbox" id="r-access" checked /><span></span></label>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-route')">取消</button>
-          <button type="submit" class="btn btn-accent">保存</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <div class="modal-backdrop hidden" id="modal-peer">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>添加 WireGuard 节点</h3>
-        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal('modal-peer')">✕</button>
-      </div>
-      <form id="form-peer">
-        <div class="form-group"><label for="p-name">设备名称</label><input type="text" id="p-name" placeholder="iPad Pro" required /></div>
-        <div class="form-group"><label for="p-ip">内网固定地址</label><input type="text" id="p-ip" placeholder="10.8.0.4/32" required /></div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-peer')">取消</button>
+          <button type="button" class="btn btn-ghost" id="btn-cancel-route">取消</button>
           <button type="submit" class="btn btn-accent">保存</button>
         </div>
       </form>
@@ -131,126 +358,421 @@
   <div class="toast hidden" id="toast"></div>
 
   <script>
-    let state = { is_admin: false, routes: [], peers: [] };
-    function esc(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-    function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
-    function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+    let overviewData = null;
+    let proxyData = null;
+    let countdownTimer = null;
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function fmtBytes(n) {
+      const v = Number(n || 0);
+      if (v < 1024) return `${v} B`;
+      if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`;
+      if (v < 1024 * 1024 * 1024) return `${(v / (1024 * 1024)).toFixed(1)} MB`;
+      return `${(v / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    }
+    function fmtCountdown(sec) {
+      if (!sec || sec <= 0) return "已关闭";
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+    }
     function toast(msg) {
       const t = document.getElementById("toast");
       t.textContent = msg;
       t.classList.remove("hidden");
       clearTimeout(window.__t);
-      window.__t = setTimeout(() => t.classList.add("hidden"), 2300);
+      window.__t = setTimeout(() => t.classList.add("hidden"), 2600);
+    }
+    async function copyText(text, okMsg) {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast(okMsg);
+      } catch (_) {
+        toast("复制失败，请手动复制");
+      }
+    }
+    async function apiJson(url, opts = {}) {
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `请求失败 (${res.status})`);
+      return data;
     }
 
-    function switchTab(t) {
-      document.getElementById("tab-cf").classList.toggle("active", t === "cf");
-      document.getElementById("tab-wg").classList.toggle("active", t === "wg");
-      document.getElementById("view-cf").classList.toggle("hidden", t !== "cf");
-      document.getElementById("view-wg").classList.toggle("hidden", t !== "wg");
+    function switchTab(tab) {
+      document.getElementById("tab-cf").classList.toggle("active", tab === "cf");
+      document.getElementById("tab-proxy").classList.toggle("active", tab === "proxy");
+      document.getElementById("view-cf").classList.toggle("hidden", tab !== "cf");
+      document.getElementById("view-proxy").classList.toggle("hidden", tab !== "proxy");
+      if (tab === "proxy") loadProxy();
     }
 
-    async function loadState() {
-      const res = await fetch("/api/tunnel/state");
-      state = await res.json();
-      const cf = document.getElementById("bin-cf");
-      cf.className = `status-tag ${state.binaries.cloudflared ? "status-tag-active" : "status-tag-offline"}`;
-      cf.textContent = state.binaries.cloudflared ? "cloudflared 已安装" : "cloudflared 未检测到";
-      const wg = document.getElementById("bin-wg");
-      wg.className = `status-tag ${state.binaries.wg ? "status-tag-active" : "status-tag-offline"}`;
-      wg.textContent = state.binaries.wg ? "WireGuard 已安装" : "WireGuard 未检测到";
+    function openRouteModal(route = null) {
+      document.getElementById("modal-route-title").textContent = route ? "编辑 Tunnel 路由" : "添加 Tunnel 路由";
+      document.getElementById("r-id").value = route ? route.id : "";
+      document.getElementById("r-host").value = route ? route.hostname : "";
+      document.getElementById("r-svc").value = route ? route.service_url : "";
+      document.getElementById("r-cat").value = route ? route.category : "web";
+      document.getElementById("r-unit").value = route ? route.wake_unit : "";
+      document.getElementById("r-note").value = route ? route.note : "";
+      document.getElementById("r-access").checked = route ? Boolean(route.cf_access) : true;
+      document.getElementById("modal-route").classList.remove("hidden");
+    }
+    function closeRouteModal() {
+      document.getElementById("modal-route").classList.add("hidden");
+    }
 
-      document.getElementById("btn-add-route").classList.toggle("hidden", !state.is_admin);
-      document.getElementById("btn-add-peer").classList.toggle("hidden", !state.is_admin);
+    async function loadOverview() {
+      try {
+        overviewData = await apiJson("/api/tunnel/overview");
+      } catch (e) {
+        toast(e.message);
+        return;
+      }
+      const d = overviewData;
+      const cfUnit = d.cloudflared;
+      const cfActive = cfUnit.active_state === "active";
 
-      document.getElementById("route-list").innerHTML = state.routes.map((r) => `
-        <div class="list-row">
-          <div class="row-main">
-            <strong>${esc(r.hostname)}</strong>
-            <span class="row-sub"><code>${esc(r.service)}</code>${r.cf_access ? " · Cloudflare Access" : ""}</span>
+      const badgeCf = document.getElementById("badge-cf");
+      badgeCf.className = `status-tag ${cfActive ? "status-tag-active" : (d.binaries.cloudflared ? "status-tag-standby" : "status-tag-offline")}`;
+      badgeCf.textContent = cfActive ? `cloudflared 运行中 (${cfUnit.uptime_text})` : (d.binaries.cloudflared ? `cloudflared ${cfUnit.active_state}` : "cloudflared 未安装");
+
+      const badgeSb = document.getElementById("badge-sb");
+      badgeSb.className = `status-tag ${d.binaries.sing_box ? "status-tag-active" : "status-tag-offline"}`;
+      badgeSb.textContent = d.binaries.sing_box ? "sing-box 已安装" : "sing-box 未安装";
+
+      document.getElementById("cf-state").textContent = cfActive ? "运行中" : (cfUnit.supported ? cfUnit.active_state : "非 systemd");
+      document.getElementById("cf-pid").textContent = cfUnit.pid ? `PID ${cfUnit.pid}` : "无运行进程";
+      document.getElementById("cf-uptime").textContent = cfUnit.uptime_text || "—";
+      document.getElementById("cf-mem").textContent = cfUnit.memory_mb != null ? `${cfUnit.memory_mb} MB` : "—";
+
+      const liveCount = d.routes.filter((r) => r.port_listening).length;
+      document.getElementById("cf-route-count").textContent = String(d.routes.length);
+      document.getElementById("cf-route-live").textContent = `本地端口监听中 ${liveCount}/${d.routes.length}`;
+      document.getElementById("btn-cf-dash").href = d.cf_api.dashboard_url || "https://one.dash.cloudflare.com/";
+
+      document.getElementById("btn-add-route").classList.toggle("hidden", !d.is_admin);
+      document.getElementById("btn-cf-api").classList.toggle("hidden", !d.is_admin);
+
+      document.getElementById("cf-account-id").value = d.cf_api.account_id || "";
+      document.getElementById("cf-tunnel-id").value = d.cf_api.tunnel_id || "";
+      document.getElementById("cf-zone-id").value = d.cf_api.zone_id || "";
+      document.getElementById("cf-dash-url").value = d.cf_api.dashboard_url || "https://one.dash.cloudflare.com/";
+      document.getElementById("cf-token").value = "";
+      document.getElementById("cf-api-status").textContent = d.cf_api.configured
+        ? `已接入 API（Token ${d.cf_api.token_hint}）`
+        : "未配置 API Token（当前使用本地 SQLite 台账模式）";
+
+      const listEl = document.getElementById("route-list");
+      if (!d.routes.length) {
+        listEl.innerHTML = `<div class="list-row list-empty">暂无公网路由台账</div>`;
+        return;
+      }
+      listEl.innerHTML = d.routes.map((r) => {
+        const portPill = r.port_probeable
+          ? (r.port_listening ? `<span class="pill pill-ok">端口监听中</span>` : `<span class="pill pill-warn">端口未监听</span>`)
+          : `<span class="pill">未探测</span>`;
+        const accessPill = r.access_warning
+          ? `<span class="pill pill-danger">须豁免 Access</span>`
+          : (r.cf_access ? `<span class="pill pill-accent">CF Access</span>` : `<span class="pill">Access 豁免</span>`);
+        const wakePill = r.wake_unit
+          ? `<span class="pill">${esc(r.wake_unit)}: ${esc(r.wake_status.label)}</span>`
+          : "";
+        const srcPill = r.source === "cloudflare" ? `<span class="pill pill-ok">CF 同步</span>` : "";
+        return `
+          <div class="list-row">
+            <div class="row-main">
+              <div class="row-title-line">
+                <strong>${esc(r.hostname)}</strong>
+                ${portPill}
+                ${accessPill}
+                ${wakePill}
+                ${srcPill}
+              </div>
+              <span class="row-sub"><code>${esc(r.service_url)}</code>${r.note ? ` · ${esc(r.note)}` : ""}</span>
+            </div>
+            ${d.is_admin ? `
+              <div class="row-actions">
+                <button type="button" class="btn-action" data-edit-route="${r.id}">编辑</button>
+                <button type="button" class="btn-action destructive" data-del-route="${r.id}">删除</button>
+              </div>
+            ` : ""}
           </div>
-          <div class="row-actions">
-            ${state.is_admin ? `
-              <label class="switch"><input type="checkbox" ${r.enabled ? "checked" : ""} onchange="toggleItem('routes','${r.id}',this.checked)" /><span></span></label>
-              <button type="button" class="btn-action destructive" onclick="delItem('routes','${r.id}')">删除</button>
-            ` : `<span class="status-tag ${r.enabled ? "status-tag-active" : "status-tag-disabled"}">${r.enabled ? "启用" : "停用"}</span>`}
-          </div>
-        </div>
-      `).join("");
-
-      const yamlLines = ["ingress:"];
-      state.routes.filter((r) => r.enabled).forEach((r) => {
-        yamlLines.push(`  - hostname: ${r.hostname}`);
-        yamlLines.push(`    service: ${r.service}`);
-      });
-      yamlLines.push("  - service: http_status:404");
-      document.getElementById("yaml-preview").textContent = yamlLines.join("\n");
-
-      document.getElementById("peer-list").innerHTML = state.peers.map((p) => `
-        <div class="list-row">
-          <div class="row-main">
-            <strong>${esc(p.name)}</strong>
-            <span class="row-sub"><code>${esc(p.allowed_ips)}</code></span>
-          </div>
-          <div class="row-actions">
-            ${state.is_admin ? `
-              <label class="switch"><input type="checkbox" ${p.enabled ? "checked" : ""} onchange="toggleItem('peers','${p.id}',this.checked)" /><span></span></label>
-              <button type="button" class="btn-action destructive" onclick="delItem('peers','${p.id}')">删除</button>
-            ` : `<span class="status-tag ${p.enabled ? "status-tag-active" : "status-tag-disabled"}">${p.enabled ? "启用" : "停用"}</span>`}
-          </div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
-    function copyYaml() {
-      navigator.clipboard.writeText(document.getElementById("yaml-preview").textContent).then(() => toast("已复制 ingress 配置"));
+    async function loadProxy() {
+      try {
+        proxyData = await apiJson("/api/tunnel/proxy");
+      } catch (e) {
+        toast(e.message);
+        return;
+      }
+      const d = proxyData;
+      const rt = d.runtime;
+      const cfg = d.config;
+
+      clearInterval(countdownTimer);
+      let rem = rt.direct_remaining_sec || 0;
+      const cdEl = document.getElementById("px-countdown");
+      const subEl = document.getElementById("px-direct-sub");
+      if (rt.direct_active && rem > 0) {
+        cdEl.textContent = fmtCountdown(rem);
+        subEl.textContent = `空闲 ${cfg.direct_idle_minutes}m 自动停机`;
+        countdownTimer = setInterval(() => {
+          rem -= 1;
+          if (rem <= 0) {
+            clearInterval(countdownTimer);
+            loadProxy();
+          } else {
+            cdEl.textContent = fmtCountdown(rem);
+          }
+        }, 1000);
+      } else if (rt.direct_active) {
+        cdEl.textContent = "运行中";
+        subEl.textContent = "直连通道已开启";
+      } else {
+        cdEl.textContent = "已关闭";
+        subEl.textContent = "默认不监听端口";
+      }
+
+      document.getElementById("px-conns").textContent = String(rt.active_connections || 0);
+      document.getElementById("px-api-sub").textContent = rt.api_reachable ? "Clash API 已连通" : "待 sing-box 启动后统计";
+      document.getElementById("px-today").textContent = `↓${fmtBytes(rt.today_rx)} ↑${fmtBytes(rt.today_tx)}`;
+      document.getElementById("px-month").textContent = `本月 ↓${fmtBytes(rt.month_rx)} ↑${fmtBytes(rt.month_tx)}`;
+      document.getElementById("px-ip").textContent = rt.masked_exit_ip || "未探测";
+
+      const cfSvc = d.services.cf;
+      const cfTag = document.getElementById("svc-cf-tag");
+      const cfUp = cfSvc.active_state === "active";
+      cfTag.className = `status-tag ${cfUp ? "status-tag-active" : "status-tag-offline"}`;
+      cfTag.textContent = cfUp ? `运行中 (${cfSvc.uptime_text})` : (cfSvc.supported ? cfSvc.active_state : "未部署 systemd");
+
+      document.getElementById("ch-cf-meta").innerHTML = `
+        协议：<code>VLESS + WebSocket</code>（本机回环 <code>:${cfg.cf_listen_port}</code>）<br/>
+        子域：<code>${esc(cfg.cf_subdomain)}</code>${cfg.cf_preferred_ip ? ` · 优选 IP：<code>${esc(cfg.cf_preferred_ip)}</code>` : ""}
+      `;
+
+      const dirTag = document.getElementById("svc-direct-tag");
+      dirTag.className = `status-tag ${rt.direct_active ? "status-tag-active" : "status-tag-disabled"}`;
+      dirTag.textContent = rt.direct_active ? "直连运行中" : "已关闭";
+
+      document.getElementById("ch-direct-meta").innerHTML = `
+        协议：<code>VLESS + Reality</code>（拟态 <code>${esc(cfg.reality_sni)}</code>）<br/>
+        入口：<code>${esc(cfg.direct_subdomain)}:${cfg.direct_public_port}</code> · 按需 DDNS：${cfg.direct_ddns_enabled ? "已开启" : "未开启"}
+      `;
+
+      document.getElementById("direct-hours").classList.toggle("hidden", !d.is_admin || rt.direct_active);
+      document.getElementById("btn-direct-start").classList.toggle("hidden", !d.is_admin || rt.direct_active);
+      document.getElementById("btn-direct-stop").classList.toggle("hidden", !d.is_admin || !rt.direct_active);
+      document.getElementById("btn-rotate-token").classList.toggle("hidden", !d.is_admin);
+      document.getElementById("proxy-admin-card").classList.toggle("hidden", !d.is_admin);
+
+      const subs = d.subscriptions;
+      document.getElementById("sub-preview").textContent = subs.clash_url;
+      document.getElementById("btn-open-clash").href = `clash://install-config?url=${encodeURIComponent(subs.clash_url)}&name=${encodeURIComponent("悉尼家宽")}`;
+      const srB64 = btoa(unescape(encodeURIComponent(subs.shadowrocket_url)));
+      document.getElementById("btn-open-sr").href = `sub://${srB64}`;
+
+      if (d.is_admin) {
+        document.getElementById("px-cred-hint").textContent = `UUID: ${cfg.uuid} · Reality 公钥: ${cfg.reality_public_key.slice(0, 14)}… · ShortID: ${cfg.reality_short_id}`;
+        document.getElementById("p-cf-sub").value = cfg.cf_subdomain;
+        document.getElementById("p-cf-ip").value = cfg.cf_preferred_ip || "";
+        document.getElementById("p-cf-port").value = cfg.cf_listen_port;
+        document.getElementById("p-ws-path").value = cfg.ws_path;
+        document.getElementById("p-dir-sub").value = cfg.direct_subdomain;
+        document.getElementById("p-sni").value = cfg.reality_sni;
+        document.getElementById("p-dir-lport").value = cfg.direct_listen_port;
+        document.getElementById("p-dir-pport").value = cfg.direct_public_port;
+        document.getElementById("p-auto-hours").value = cfg.direct_auto_stop_hours;
+        document.getElementById("p-idle-mins").value = cfg.direct_idle_minutes;
+        document.getElementById("p-policy-mode").value = cfg.policy_mode || "select";
+        document.getElementById("p-ddns").checked = Boolean(cfg.direct_ddns_enabled);
+        document.getElementById("p-ddns-clean").checked = Boolean(cfg.direct_ddns_cleanup_on_stop);
+      }
     }
 
-    async function toggleItem(kind, id, enabled) {
-      await fetch(`/api/tunnel/${kind}/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      });
-      loadState();
-    }
-    async function delItem(kind, id) {
-      await fetch(`/api/tunnel/${kind}/${id}`, { method: "DELETE" });
-      loadState();
-    }
+    document.getElementById("tab-cf").addEventListener("click", () => switchTab("cf"));
+    document.getElementById("tab-proxy").addEventListener("click", () => switchTab("proxy"));
+    document.getElementById("btn-add-route").addEventListener("click", () => openRouteModal(null));
+    document.getElementById("btn-close-route").addEventListener("click", closeRouteModal);
+    document.getElementById("btn-cancel-route").addEventListener("click", closeRouteModal);
+    document.getElementById("btn-cf-api").addEventListener("click", () => {
+      document.getElementById("cf-api-card").classList.toggle("hidden");
+    });
+
+    document.getElementById("route-list").addEventListener("click", async (e) => {
+      const editBtn = e.target.closest("[data-edit-route]");
+      if (editBtn && overviewData) {
+        const id = Number(editBtn.dataset.editRoute);
+        const target = overviewData.routes.find((x) => x.id === id);
+        if (target) openRouteModal(target);
+        return;
+      }
+      const delBtn = e.target.closest("[data-del-route]");
+      if (delBtn) {
+        const id = Number(delBtn.dataset.delRoute);
+        if (!confirm("确认删除这条路由台账？")) return;
+        try {
+          await apiJson(`/api/tunnel/routes/${id}`, { method: "DELETE" });
+          toast("已删除路由");
+          loadOverview();
+        } catch (err) { toast(err.message); }
+      }
+    });
 
     document.getElementById("form-route").addEventListener("submit", async (e) => {
       e.preventDefault();
-      await fetch("/api/tunnel/routes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          hostname: document.getElementById("r-host").value,
-          service: document.getElementById("r-svc").value,
-          cf_access: document.getElementById("r-access").checked,
-        }),
-      });
-      e.target.reset();
-      closeModal("modal-route");
-      loadState();
+      const id = document.getElementById("r-id").value;
+      const payload = {
+        hostname: document.getElementById("r-host").value,
+        service_url: document.getElementById("r-svc").value,
+        category: document.getElementById("r-cat").value,
+        wake_unit: document.getElementById("r-unit").value,
+        note: document.getElementById("r-note").value,
+        cf_access: document.getElementById("r-access").checked,
+      };
+      try {
+        await apiJson(id ? `/api/tunnel/routes/${id}` : "/api/tunnel/routes", {
+          method: id ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        closeRouteModal();
+        toast("路由台账已保存");
+        loadOverview();
+      } catch (err) { toast(err.message); }
     });
 
-    document.getElementById("form-peer").addEventListener("submit", async (e) => {
+    document.getElementById("form-cf-api").addEventListener("submit", async (e) => {
       e.preventDefault();
-      await fetch("/api/tunnel/peers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: document.getElementById("p-name").value,
-          allowed_ips: document.getElementById("p-ip").value,
-        }),
-      });
-      e.target.reset();
-      closeModal("modal-peer");
-      loadState();
+      try {
+        await apiJson("/api/tunnel/cf/config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            account_id: document.getElementById("cf-account-id").value,
+            tunnel_id: document.getElementById("cf-tunnel-id").value,
+            zone_id: document.getElementById("cf-zone-id").value,
+            api_token: document.getElementById("cf-token").value,
+            dashboard_url: document.getElementById("cf-dash-url").value,
+          }),
+        });
+        toast("Cloudflare API 配置已保存");
+        loadOverview();
+      } catch (err) { toast(err.message); }
     });
 
-    loadState();
+    document.getElementById("btn-cf-pull").addEventListener("click", async () => {
+      try {
+        const r = await apiJson("/api/tunnel/cf/sync", { method: "POST" });
+        toast(`已从 Cloudflare 同步 ${r.synced} 条路由`);
+        loadOverview();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("btn-cf-push").addEventListener("click", async () => {
+      if (!confirm("将用当前台账覆盖 Cloudflare Tunnel 线上路由配置，确认继续？")) return;
+      try {
+        const r = await apiJson("/api/tunnel/cf/push", { method: "POST" });
+        toast(`已推送 ${r.pushed} 条路由至 Cloudflare`);
+        loadOverview();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("btn-copy-clash").addEventListener("click", () => {
+      if (proxyData) copyText(proxyData.subscriptions.clash_url, "已复制 Clash 订阅链接");
+    });
+    document.getElementById("btn-copy-sr").addEventListener("click", () => {
+      if (proxyData) copyText(proxyData.subscriptions.shadowrocket_url, "已复制 Shadowrocket 订阅链接");
+    });
+    document.getElementById("btn-copy-cf-uri").addEventListener("click", () => {
+      if (proxyData) copyText(proxyData.subscriptions.vless_cf_uri, "已复制 CF 穿透节点链接");
+    });
+    document.getElementById("btn-copy-direct-uri").addEventListener("click", () => {
+      if (proxyData) copyText(proxyData.subscriptions.vless_direct_uri, "已复制悉尼直连节点链接");
+    });
+
+    document.getElementById("btn-direct-start").addEventListener("click", async () => {
+      const hours = Number(document.getElementById("direct-hours").value || 4);
+      try {
+        const r = await apiJson("/api/tunnel/proxy/direct/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hours }),
+        });
+        toast(`直连已开启（${r.ddns_msg}）`);
+        loadProxy();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("btn-direct-stop").addEventListener("click", async () => {
+      try {
+        const r = await apiJson("/api/tunnel/proxy/direct/stop", { method: "POST" });
+        toast(`直连已关闭（${r.ddns_msg}）`);
+        loadProxy();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("btn-rotate-token").addEventListener("click", async () => {
+      if (!confirm("重置后旧订阅链接将立即失效，确认继续？")) return;
+      try {
+        await apiJson("/api/tunnel/proxy/rotate-token", { method: "POST" });
+        toast("订阅 Token 已重置");
+        loadProxy();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("btn-rotate-creds").addEventListener("click", async () => {
+      if (!confirm("将重新生成 UUID、WS 路径及 Reality 密钥并重载服务，客户端需刷新订阅，确认继续？")) return;
+      try {
+        await apiJson("/api/tunnel/proxy/rotate-credentials", { method: "POST" });
+        toast("凭证已轮换并重载 sing-box");
+        loadProxy();
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("btn-export-units").addEventListener("click", async () => {
+      try {
+        const r = await apiJson("/api/tunnel/proxy/export-units", { method: "POST" });
+        const box = document.getElementById("export-cmd-box");
+        box.textContent = `已生成配置与 systemd 单元，在树莓派上执行一次即可生效：\n${r.install_cmd}`;
+        box.classList.remove("hidden");
+        toast("已生成 sing-box 配置与服务文件");
+      } catch (err) { toast(err.message); }
+    });
+
+    document.getElementById("form-proxy-cfg").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiJson("/api/tunnel/proxy/config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            cf_subdomain: document.getElementById("p-cf-sub").value,
+            cf_preferred_ip: document.getElementById("p-cf-ip").value,
+            cf_listen_port: Number(document.getElementById("p-cf-port").value),
+            ws_path: document.getElementById("p-ws-path").value,
+            direct_subdomain: document.getElementById("p-dir-sub").value,
+            reality_sni: document.getElementById("p-sni").value,
+            direct_listen_port: Number(document.getElementById("p-dir-lport").value),
+            direct_public_port: Number(document.getElementById("p-dir-pport").value),
+            direct_auto_stop_hours: Number(document.getElementById("p-auto-hours").value),
+            direct_idle_minutes: Number(document.getElementById("p-idle-mins").value),
+            policy_mode: document.getElementById("p-policy-mode").value,
+            direct_ddns_enabled: document.getElementById("p-ddns").checked,
+            direct_ddns_cleanup_on_stop: document.getElementById("p-ddns-clean").checked,
+          }),
+        });
+        toast("代理配置已保存并重新生成 sing-box 文件");
+        loadProxy();
+      } catch (err) { toast(err.message); }
+    });
+
+    loadOverview();
   </script>
 </body>
 </html>
