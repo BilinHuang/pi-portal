@@ -154,44 +154,53 @@ DEFAULT_TIMEZONES = [
     {"id": "sydney", "city": "悉尼", "country": "AU", "tz": "Australia/Sydney"},
 ]
 
-# Registration Security Questions
+# Registration Security Questions (answers loaded from gitignored data/registration_answers.json or PORTAL_REG_ANSWERS_JSON)
+def _load_external_reg_answers() -> dict:
+    import json
+
+    raw = os.getenv("PORTAL_REG_ANSWERS_JSON", "").strip()
+    if raw:
+        try:
+            loaded = json.loads(raw)
+            if isinstance(loaded, dict):
+                return loaded
+        except Exception:
+            pass
+    ans_file = DATA_DIR / "registration_answers.json"
+    if ans_file.exists():
+        try:
+            loaded = json.loads(ans_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                return loaded
+        except Exception:
+            pass
+    return {}
+
+
+_EXTERNAL_REG_ANSWERS = _load_external_reg_answers()
+
 REGISTRATION_IDENTITY_QUESTIONS = {
     "junior_high": {
         "prompt": "我初中是在哪所学校？",
-        "answers": ["七宝二中", "七宝第二中学", "上海市七宝第二中学"],
+        "answers": list(_EXTERNAL_REG_ANSWERS.get("identity", {}).get("junior_high", [])),
         "user_tag": "初中",
         "grant_tier": "6+",
     },
     "senior_high": {
         "prompt": "我高中是在哪所学校？",
-        "answers": [
-            "交附嘉分",
-            "交嘉",
-            "绞架",
-            "交大附中嘉定分校",
-            "上海交通大学附属中学嘉定分校",
-        ],
+        "answers": list(_EXTERNAL_REG_ANSWERS.get("identity", {}).get("senior_high", [])),
         "user_tag": "高中",
         "grant_tier": "<=9+",
     },
     "university": {
         "prompt": "我大学是在哪所学校？",
-        "answers": [
-            "合工大",
-            "肥工",
-            "hfut",
-            "合肥工业大学",
-            "新南威尔士大学",
-            "unsw",
-            "新南",
-            "新南威尔士",
-        ],
+        "answers": list(_EXTERNAL_REG_ANSWERS.get("identity", {}).get("university", [])),
         "user_tag": "大学",
         "grant_tier": "<=12+",
     },
     "nickname": {
         "prompt": "家里人或发小叫我什么小名？",
-        "answers": ["菜菜"],
+        "answers": list(_EXTERNAL_REG_ANSWERS.get("identity", {}).get("nickname", [])),
         "user_tag": "家人",
         "grant_tier": "<=15+",
     },
@@ -200,28 +209,10 @@ REGISTRATION_IDENTITY_QUESTIONS = {
 REGISTRATION_LIFE_QUESTIONS = {
     "game": {
         "prompt": "说出一款我常玩的游戏",
-        "answers": [
-            "都市天际线",
-            "都市天际线1",
-            "都市天际线2",
-            "天际线",
-            "citiesskylines",
-            "csl",
-            "原神",
-            "genshin",
-            "genshinimpact",
-            "明日方舟",
-            "方舟",
-            "粥",
-            "arknights",
-            "狂热运输2",
-            "狂热运输",
-            "transportfever2",
-            "transportfever",
-        ],
+        "answers": list(_EXTERNAL_REG_ANSWERS.get("life", {}).get("game", [])),
     },
     "sport": {
         "prompt": "我常做什么球类运动？",
-        "answers": ["羽毛球", "打羽毛球", "badminton"],
+        "answers": list(_EXTERNAL_REG_ANSWERS.get("life", {}).get("sport", [])),
     },
 }

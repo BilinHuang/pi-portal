@@ -1,9 +1,12 @@
 """Authentication, Registration (Security Questions + 1h Invite Code), and Activation Code endpoints."""
 from __future__ import annotations
 
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 import re
-from typing import List
+import threading
+import time
+from typing import Deque, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
@@ -38,6 +41,36 @@ from ..security import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+class _AuthRateLimiter:
+    """Thread-safe in-memory per-IP sliding-window rate limiter for auth endpoints."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._buckets: Dict[tuple[str, str], Deque[float]] = defaultdict(deque)
+
+    def check(self, action: str, client_ip: str, limit: int, window_sec: int) -> None:
+        now = time.monotonic()
+        cutoff = now - window_sec
+        key = (action, client_ip or "unknown")
+        with self._lock:
+            dq = self._buckets[key]
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+            if len(dq) >= limit:
+                raise HTTPException(
+                    status_code=429,
+                    detail="请求过于频繁，请稍后再试",
+                )
+            dq.append(now)
+            if len(self._buckets) > 4096:
+                stale = [k for k, v in self._buckets.items() if not v or v[-1] <= cutoff]
+                for k in stale:
+                    self._buckets.pop(k, None)
+
+
+_auth_limiter = _AuthRateLimiter()
 
 
 def _is_secure_cookie(request: Request) -> bool:
@@ -83,6 +116,7 @@ def register_account(
     db: Session = Depends(get_db),
 ):
     """Register a new user via either 2 security questions OR a 1-hour temporary admin invite code."""
+    _auth_limiter.check("register", identity.client_ip, limit=5, window_sec=600)
     username_clean = payload.username.strip()
     if not re.match(r"^[a-zA-Z0-9_\u4e00-\u9fa5\-]{2,32}$", username_clean):
         raise HTTPException(
@@ -158,8 +192,14 @@ def register_account(
         q1_cfg = REGISTRATION_IDENTITY_QUESTIONS[q1_key]
         q2_cfg = REGISTRATION_LIFE_QUESTIONS[q2_key]
 
-        valid_q1 = {_normalize_answer(a) for a in q1_cfg["answers"]}
-        valid_q2 = {_normalize_answer(a) for a in q2_cfg["answers"]}
+        valid_q1 = {_normalize_answer(a) for a in q1_cfg["answers"] if a}
+        valid_q2 = {_normalize_answer(a) for a in q2_cfg["answers"] if a}
+
+        if not valid_q1 or not valid_q2:
+            raise HTTPException(
+                status_code=503,
+                detail="站点尚未配置密保问题答案，请向管理员获取 1 小时临时注册验证码",
+            )
 
         if q1_ans not in valid_q1 or q2_ans not in valid_q2:
             raise HTTPException(
@@ -283,6 +323,7 @@ def login(
     db: Session = Depends(get_db),
 ):
     """Authenticate with username and password, merging any guest unlocks into the user account."""
+    _auth_limiter.check("login", identity.client_ip, limit=10, window_sec=300)
     user = db.query(User).filter(User.username == payload.username.strip()).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="用户名或密码错误")
@@ -349,6 +390,7 @@ def activate_code(
     db: Session = Depends(get_db),
 ):
     """Redeem an activation code for either a logged-in account or a guest session."""
+    _auth_limiter.check("activate", identity.client_ip, limit=10, window_sec=300)
     code_str = payload.code.strip()
     ac = (
         db.query(ActivationCode)
