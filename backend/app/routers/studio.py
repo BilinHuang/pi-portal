@@ -862,19 +862,21 @@ class IdeaStartRequest(BaseModel):
 
 
 def _verify_and_deduct_quota(identity: CurrentIdentity, db: Session) -> None:
-    """Deduct 1 AI call from logged-in user's quota if applicable."""
-    if identity.user:
-        user = db.query(User).filter(User.id == identity.user.id).first()
-        if user:
-            _check_and_reset_daily(user, db)
-            if user.role != "admin" and user.ai_daily_limit != -1:
-                if user.ai_used_today >= user.ai_daily_limit:
-                    raise HTTPException(
-                        status_code=429,
-                        detail=f"今日 AI 配额已用尽 ({user.ai_daily_limit} 次)，请联系管理员提升限额",
-                    )
-            user.ai_used_today += 1
-            db.commit()
+    """Require an authenticated user and deduct 1 AI call from their daily quota."""
+    if not identity.is_authenticated or not identity.user:
+        raise HTTPException(status_code=401, detail="请先登录账号后再调用 AI 生成服务")
+    user = db.query(User).filter(User.id == identity.user.id).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="登录状态已失效，请重新登录")
+    _check_and_reset_daily(user, db)
+    if user.role != "admin" and user.ai_daily_limit != -1:
+        if user.ai_used_today >= user.ai_daily_limit:
+            raise HTTPException(
+                status_code=429,
+                detail=f"今日 AI 配额已用尽 ({user.ai_daily_limit} 次)，请联系管理员提升限额",
+            )
+    user.ai_used_today += 1
+    db.commit()
 
 
 def _require_studio_access(identity: CurrentIdentity, db: Session) -> None:

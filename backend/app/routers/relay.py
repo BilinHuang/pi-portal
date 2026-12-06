@@ -85,11 +85,28 @@ class RelayTaskController:
                 self.active_resp = None
 
 
-relay_ctrl = RelayTaskController()
+_relay_ctrls_lock = threading.RLock()
+_relay_ctrls_by_user: Dict[int, RelayTaskController] = {}
+
+
+def _get_user_relay_ctrl(user_id: int) -> RelayTaskController:
+    with _relay_ctrls_lock:
+        ctrl = _relay_ctrls_by_user.get(user_id)
+        if ctrl is None:
+            ctrl = RelayTaskController()
+            _relay_ctrls_by_user[user_id] = ctrl
+        return ctrl
 
 
 def _require_relay_access(identity: CurrentIdentity, db: Session) -> None:
     ensure_service_access("gemini-relay", identity, db)
+
+
+def _require_relay_authenticated(identity: CurrentIdentity, db: Session) -> int:
+    ensure_service_access("gemini-relay", identity, db)
+    if not identity.is_authenticated or not identity.user:
+        raise HTTPException(status_code=401, detail="请先登录账号后再使用 Gemini 中转站")
+    return identity.user.id
 
 
 def _build_relay_payload(
@@ -119,6 +136,7 @@ def _build_relay_payload(
 
 
 def _stream_relay_events(
+    ctrl: RelayTaskController,
     contents: List[Dict[str, Any]],
     system_prompt: str,
     model: str,
@@ -138,7 +156,7 @@ def _stream_relay_events(
 
     last_err = ""
     for item in candidates:
-        if relay_ctrl.stop_requested:
+        if ctrl.stop_requested:
             yield _sse("stopped")
             return
 
@@ -146,7 +164,7 @@ def _stream_relay_events(
         api_key = item["key"]
 
         for use_thinking in (True, False):
-            if relay_ctrl.stop_requested:
+            if ctrl.stop_requested:
                 yield _sse("stopped")
                 return
 
@@ -171,12 +189,12 @@ def _stream_relay_events(
             try:
                 yield _sse("status", msg=f"⚡ 正在通过 [{key_name}] 请求 {model}...")
                 resp = urllib.request.urlopen(req, timeout=600)
-                with relay_ctrl.lock:
-                    relay_ctrl.active_resp = resp
+                with ctrl.lock:
+                    ctrl.active_resp = resp
 
                 notified_thinking = False
                 for raw_line in resp:
-                    if relay_ctrl.stop_requested:
+                    if ctrl.stop_requested:
                         yield _sse("stopped")
                         return
                     line = raw_line.decode("utf-8", errors="ignore").strip()
@@ -228,21 +246,21 @@ def _stream_relay_events(
                     break
                 break
             except Exception as e:
-                if relay_ctrl.stop_requested:
+                if ctrl.stop_requested:
                     yield _sse("stopped")
                     return
                 last_err = f"[{key_name}] {e}"
                 break
             finally:
-                with relay_ctrl.lock:
+                with ctrl.lock:
                     if resp:
                         try:
                             resp.close()
                         except Exception:
                             pass
-                    relay_ctrl.active_resp = None
+                    ctrl.active_resp = None
 
-    if relay_ctrl.stop_requested:
+    if ctrl.stop_requested:
         yield _sse("stopped")
     else:
         yield _sse("error", error=f"调用 Gemini API 失败: {last_err}")
@@ -272,9 +290,9 @@ def stop_relay_stream(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
-    """Immediately stop the active relay generation stream."""
-    _require_relay_access(identity, db)
-    relay_ctrl.stop()
+    """Immediately stop the current authenticated user's active relay generation stream."""
+    user_id = _require_relay_authenticated(identity, db)
+    _get_user_relay_ctrl(user_id).stop()
     return {"success": True}
 
 
@@ -284,8 +302,8 @@ def stream_relay_completion(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
-    """Stream Gemini response in either single-turn (`single`) or multi-turn (`chat`) mode."""
-    _require_relay_access(identity, db)
+    """Stream Gemini response for authenticated users only (enforces quota and per-user cancellation)."""
+    user_id = _require_relay_authenticated(identity, db)
 
     mode = (payload.mode or "chat").strip().lower()
     contents: List[Dict[str, Any]] = []
@@ -310,13 +328,15 @@ def stream_relay_completion(
             raise HTTPException(status_code=400, detail="对话内容不能为空")
 
     _verify_and_deduct_quota(identity, db)
-    relay_ctrl.reset_for_new_run()
+    ctrl = _get_user_relay_ctrl(user_id)
+    ctrl.reset_for_new_run()
 
     model_name = (payload.model or "").strip() or "gemini-3.5-flash-lite"
     sys_prompt = (payload.system_prompt or "").strip()
 
     return StreamingResponse(
         _stream_relay_events(
+            ctrl=ctrl,
             contents=contents,
             system_prompt=sys_prompt,
             model=model_name,
