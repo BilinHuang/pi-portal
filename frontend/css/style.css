@@ -1699,6 +1699,11 @@ textarea {
   .admin-switch-title {
     font-size: 1rem;
   }
+  .state-btn {
+    font-size: 0.68rem;
+    padding: 0.3rem 0.08rem;
+    white-space: nowrap;
+  }
   .cwam-score { font-size: 2.8rem; }
   .window-row {
     flex-direction: column;
