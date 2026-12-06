@@ -7,7 +7,7 @@ import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Generator, List, Optional
+from typing import Any, Dict, Generator, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import PlainTextResponse, StreamingResponse
@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from ...config import DATA_DIR
 from ...database import get_db
-from ...dependencies import CurrentIdentity, can_launch_service, get_current_identity
+from ...dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 from ...models import Service
 
 router = APIRouter(prefix="/api/cinema", tags=["midnight-cinema"])
@@ -27,12 +27,11 @@ PROGRESS_DB = APP_DATA_DIR / "progress.db"
 VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".webm", ".mkv"}
 SUB_EXTS = {".vtt", ".srt"}
 CHUNK_SIZE = 1024 * 1024  # 1 MB streaming chunks
+RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 
 def _require_access(identity: CurrentIdentity, db: Session) -> None:
-    svc = db.query(Service).filter(Service.slug == "midnight-cinema").first()
-    if svc and not can_launch_service(identity, svc):
-        raise HTTPException(status_code=404, detail="Not Found")
+    ensure_service_access("midnight-cinema", identity, db)
 
 
 def _get_conn() -> sqlite3.Connection:
@@ -63,11 +62,60 @@ def _user_key(identity: CurrentIdentity) -> str:
 def _safe_resolve(rel_path: str, allowed_exts: set) -> Path:
     root = MEDIA_ROOT.resolve()
     target = (root / rel_path.lstrip("/\\")).resolve()
-    if target != root and not str(target).startswith(str(root) + "/"):
+    try:
+        target.relative_to(root)
+    except ValueError:
         raise HTTPException(status_code=404, detail="Not Found")
-    if not target.is_file() or target.suffix.lower() not in allowed_exts:
+    if target == root or not target.is_file() or target.suffix.lower() not in allowed_exts:
         raise HTTPException(status_code=404, detail="Not Found")
     return target
+
+
+def _parse_byte_range(range_header: str, file_size: int) -> Tuple[int, int]:
+    """Parse a single HTTP byte range (RFC 9110) supporting start-end, start-, and -suffix."""
+    def _raise_416() -> None:
+        raise HTTPException(
+            status_code=416,
+            detail="Requested Range Not Satisfiable",
+            headers={"Content-Range": f"bytes */{file_size}"},
+        )
+
+    if file_size <= 0:
+        _raise_416()
+
+    spec = range_header.strip()
+    if "," in spec:
+        spec = spec.split(",", 1)[0].strip()
+
+    match = RANGE_RE.match(spec)
+    if not match:
+        _raise_416()
+
+    s_part, e_part = match.group(1), match.group(2)
+    if not s_part and not e_part:
+        _raise_416()
+
+    if not s_part:
+        # Suffix range: bytes=-N (last N bytes)
+        suffix_len = int(e_part)
+        if suffix_len <= 0:
+            _raise_416()
+        start = max(0, file_size - suffix_len)
+        end = file_size - 1
+        return start, end
+
+    start = int(s_part)
+    if start >= file_size:
+        _raise_416()
+
+    if not e_part:
+        # Open-ended range: bytes=start-
+        return start, file_size - 1
+
+    end = int(e_part)
+    if start > end:
+        _raise_416()
+    return start, min(end, file_size - 1)
 
 
 def _srt_to_vtt(srt_text: str) -> str:
@@ -149,27 +197,22 @@ def stream_video_range(
     file_size = target.stat().st_size
     media_type = mimetypes.guess_type(target.name)[0] or "video/mp4"
 
-    start = 0
-    end = file_size - 1
-    status_code = 200
     headers = {"Accept-Ranges": "bytes"}
-
-    if range_header and range_header.startswith("bytes="):
-        spec = range_header.replace("bytes=", "").split(",")[0].strip()
-        s_part, _, e_part = spec.partition("-")
-        if s_part:
-            start = int(s_part)
-        if e_part:
-            end = min(int(e_part), file_size - 1)
-        if start >= file_size or start > end:
-            raise HTTPException(status_code=416, detail="Requested Range Not Satisfiable")
+    if range_header:
+        start, end = _parse_byte_range(range_header, file_size)
         status_code = 206
         headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
+        content_length = end - start + 1
+    else:
+        start = 0
+        status_code = 200
+        content_length = file_size
 
-    content_length = end - start + 1
     headers["Content-Length"] = str(content_length)
 
     def _iter_file() -> Generator[bytes, None, None]:
+        if content_length <= 0:
+            return
         with target.open("rb") as fh:
             fh.seek(start)
             remaining = content_length
