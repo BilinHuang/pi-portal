@@ -1,18 +1,18 @@
 """Database initialization & service registration script for Pi Stealth Portal.
 
-Production mode (default):
+Production mode (default — used by deploy_pi.sh and update_pi.sh):
 - Applies schema creation and migrations
 - Creates an initial admin account ONLY if no admin exists yet, using
   PORTAL_INIT_ADMIN_PASSWORD or a freshly generated random password
+- Rotates any legacy admin account still using the hardcoded default password
+  ('admin123'), while preserving passwords users have already changed
+- Deactivates any legacy demo activation codes AND revokes PermissionGrant rows
+  previously redeemed from those demo codes (preserving all non-demo grants)
 - Syncs built-in & modular service definitions from APP_REGISTRY
 - Seeds sample notes only if the notes table is empty
-- Never creates demo accounts or demo activation codes
 
 Demo mode (`--demo` or `PORTAL_SEED_DEMO=1`):
 - Additionally creates demo `guest_user` and sample activation codes for local testing
-
-Cleanup helper (`--revoke-demo-codes`):
-- Deactivates any known legacy demo activation codes on an existing instance
 """
 from __future__ import annotations
 
@@ -29,8 +29,10 @@ if str(ROOT_DIR) not in sys.path:
 from backend.app.apps.registry import get_app_seed_services
 from backend.app.config import AVAILABLE_SERVICE_STATUSES
 from backend.app.database import Base, SessionLocal, engine, ensure_schema_migrations
-from backend.app.models import ActivationCode, Note, Service, User
-from backend.app.security import hash_password
+from backend.app.models import ActivationCode, Note, PermissionGrant, Service, User
+from backend.app.security import hash_password, verify_password
+
+LEGACY_DEFAULT_ADMIN_PASSWORDS = ("admin123",)
 
 DEMO_ACTIVATION_CODES = [
     {
@@ -71,36 +73,54 @@ DEMO_ACTIVATION_CODES = [
 ]
 
 
-def seed(include_demo: bool = False, revoke_demo_codes: bool = False) -> None:
+def _resolve_bootstrap_admin_password() -> tuple[str, bool]:
+    env_pwd = os.getenv("PORTAL_INIT_ADMIN_PASSWORD", "").strip()
+    if env_pwd:
+        return env_pwd, False
+    return secrets.token_urlsafe(16), True
+
+
+def seed(include_demo: bool = False, revoke_demo_codes: bool = True) -> None:
     Base.metadata.create_all(bind=engine)
     ensure_schema_migrations()
     db = SessionLocal()
 
     try:
-        # 1. Production-safe initial admin bootstrap (only if no admin exists)
-        existing_admin = db.query(User).filter(User.role == "admin").first()
-        if not existing_admin:
+        # 1. Production-safe initial admin bootstrap & legacy default password rotation
+        admins = db.query(User).filter(User.role == "admin").all()
+        if not admins:
             admin_username = os.getenv("PORTAL_INIT_ADMIN_USER", "admin").strip() or "admin"
-            env_pwd = os.getenv("PORTAL_INIT_ADMIN_PASSWORD", "").strip()
-            generated = False
-            if not env_pwd:
-                env_pwd = secrets.token_urlsafe(16)
-                generated = True
+            init_pwd, generated = _resolve_bootstrap_admin_password()
             db.add(
                 User(
                     username=admin_username,
-                    password_hash=hash_password(env_pwd),
+                    password_hash=hash_password(init_pwd),
                     role="admin",
                     user_tag="管理员",
                 )
             )
             if generated:
                 print(
-                    f"[INIT] Created initial admin '{admin_username}' with one-time generated password: {env_pwd}\n"
+                    f"[INIT] Created initial admin '{admin_username}' with one-time generated password: {init_pwd}\n"
                     "       Please sign in and change this password immediately."
                 )
             else:
                 print(f"[INIT] Created initial admin '{admin_username}' using PORTAL_INIT_ADMIN_PASSWORD.")
+        elif not include_demo:
+            for admin_user in admins:
+                if any(verify_password(legacy, admin_user.password_hash) for legacy in LEGACY_DEFAULT_ADMIN_PASSWORDS):
+                    new_pwd, generated = _resolve_bootstrap_admin_password()
+                    admin_user.password_hash = hash_password(new_pwd)
+                    if generated:
+                        print(
+                            f"[SECURITY] Rotated legacy default password for admin '{admin_user.username}' -> {new_pwd}\n"
+                            "           Please sign in with this one-time password and update it."
+                        )
+                    else:
+                        print(
+                            f"[SECURITY] Rotated legacy default password for admin '{admin_user.username}' "
+                            "using PORTAL_INIT_ADMIN_PASSWORD."
+                        )
 
         # 2. Seed core built-in services + modular apps from centralized APP_REGISTRY
         services_data = [
@@ -192,7 +212,7 @@ def seed(include_demo: bool = False, revoke_demo_codes: bool = False) -> None:
                     existing_svc.tier = "18+"
                     existing_svc.sort_order = s_data["sort_order"]
 
-        # 3. Optional demo data (strictly opt-in via --demo / PORTAL_SEED_DEMO=1)
+        # 3. Demo data (strictly opt-in) vs. Production cleanup (default)
         demo_code_names = [c["code"] for c in DEMO_ACTIVATION_CODES]
         if include_demo:
             if not db.query(User).filter(User.username == "guest_user").first():
@@ -208,21 +228,24 @@ def seed(include_demo: bool = False, revoke_demo_codes: bool = False) -> None:
             for c_data in DEMO_ACTIVATION_CODES:
                 if not db.query(ActivationCode).filter(ActivationCode.code == c_data["code"]).first():
                     db.add(ActivationCode(**c_data))
-        else:
+        elif revoke_demo_codes:
             active_demo_codes = (
                 db.query(ActivationCode)
                 .filter(ActivationCode.code.in_(demo_code_names), ActivationCode.is_active == True)
                 .all()
             )
-            if revoke_demo_codes and active_demo_codes:
-                for ac in active_demo_codes:
-                    ac.is_active = False
-                print(f"[SECURITY] Revoked {len(active_demo_codes)} legacy demo activation code(s).")
-            elif active_demo_codes:
-                names = ", ".join(ac.code for ac in active_demo_codes)
+            for ac in active_demo_codes:
+                ac.is_active = False
+
+            revoked_grants = (
+                db.query(PermissionGrant)
+                .filter(PermissionGrant.source_code.in_(demo_code_names))
+                .delete(synchronize_session=False)
+            )
+            if active_demo_codes or revoked_grants:
                 print(
-                    f"[WARNING] Active demo activation codes detected in database: {names}\n"
-                    "          Run with --revoke-demo-codes (or disable them in Admin Center) before exposing publicly."
+                    f"[SECURITY] Disabled {len(active_demo_codes)} legacy demo activation code(s) "
+                    f"and revoked {revoked_grants} demo-redeemed permission grant(s)."
                 )
 
         # 4. Seed sample Notes only when empty
@@ -265,7 +288,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--revoke-demo-codes",
         action="store_true",
-        help="Deactivate any legacy demo activation codes already present in the database",
+        default=True,
+        help="Deactivate legacy demo activation codes and revoke their permission grants (default in production)",
     )
     args = parser.parse_args()
-    seed(include_demo=args.demo, revoke_demo_codes=args.revoke_demo_codes)
+    seed(include_demo=args.demo, revoke_demo_codes=not args.demo and args.revoke_demo_codes)

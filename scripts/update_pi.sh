@@ -23,8 +23,8 @@ else
   python3 -m pip install -q -r backend/requirements.txt
 fi
 
-echo "3. 同步数据库迁移与种子配置..."
-python3 backend/seed_data.py
+echo "3. 同步数据库迁移、生产服务注册与历史演示凭据清理..."
+python3 backend/seed_data.py --revoke-demo-codes
 
 echo "4. 重启 systemd 后台常驻服务 (${SERVICE_NAME})..."
 sudo systemctl daemon-reload
