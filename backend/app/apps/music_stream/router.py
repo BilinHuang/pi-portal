@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ...config import BASE_DIR
 from ...database import get_db
-from ...dependencies import CurrentIdentity, can_launch_service, get_current_identity
+from ...dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 from ...models import Service
 
 router = APIRouter(prefix="/api/music", tags=["music-stream"])
@@ -21,9 +21,7 @@ AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".wav", ".ogg", ".aac"}
 
 
 def _require_access(identity: CurrentIdentity, db: Session) -> None:
-    svc = db.query(Service).filter(Service.slug == "music-stream").first()
-    if svc and not can_launch_service(identity, svc):
-        raise HTTPException(status_code=404, detail="Not Found")
+    ensure_service_access("music-stream", identity, db)
 
 
 def _safe_resolve(rel_path: str) -> Path:

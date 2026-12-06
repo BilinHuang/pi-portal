@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import io
+import json
 import os
+import re
 import sqlite3
 import urllib.parse
 import uuid
@@ -13,15 +16,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ...config import DATA_DIR
+from ...config import DATA_DIR, PHOTO_NODE_ROOTS_RAW, PHOTO_SYNC_TOKEN
 from ...database import get_db
-from ...dependencies import CurrentIdentity, can_launch_service, get_current_identity
+from ...dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 from ...models import Service
+from ...upload_utils import stream_request_to_file
 
 router = APIRouter(prefix="/api/photos", tags=["immich-photos"])
 
@@ -32,7 +36,9 @@ PREVIEWS_DIR = APP_DATA_DIR / "previews"
 PHOTOS_DB = APP_DATA_DIR / "photos.db"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic", ".dng"}
 VIDEO_EXTS = {".mov", ".mp4"}
+MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 
 try:
     from PIL import Image, ImageOps  # type: ignore
@@ -42,9 +48,130 @@ except Exception:
 
 
 def _require_access(identity: CurrentIdentity, db: Session) -> None:
-    svc = db.query(Service).filter(Service.slug == "immich-photos").first()
-    if svc and not can_launch_service(identity, svc):
-        raise HTTPException(status_code=404, detail="Not Found")
+    ensure_service_access("immich-photos", identity, db)
+
+
+def _extract_sync_token(
+    x_sync_token: Optional[str],
+    authorization: Optional[str],
+) -> str:
+    if x_sync_token and x_sync_token.strip():
+        return x_sync_token.strip()
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization[7:].strip()
+    return ""
+
+
+def _require_sync_node_auth(
+    identity: CurrentIdentity,
+    db: Session,
+    x_sync_token: Optional[str],
+    authorization: Optional[str],
+) -> None:
+    """Authenticate delta-sync callers via dedicated sync node token (or admin session)."""
+    expected = os.getenv("PORTAL_PHOTO_SYNC_TOKEN", PHOTO_SYNC_TOKEN).strip()
+    provided = _extract_sync_token(x_sync_token, authorization)
+    if expected and provided and hmac.compare_digest(provided, expected):
+        return
+    if identity.is_admin:
+        ensure_service_access("immich-photos", identity, db)
+        return
+    raise HTTPException(status_code=404, detail="Not Found")
+
+
+def _get_allowed_roots_for_node(storage_node: str) -> List[Path]:
+    """Return resolved allowed media root directories on Pi for a given storage_node."""
+    node = (storage_node or "pi5").strip()
+    roots: List[Path] = []
+    if node == "pi5":
+        roots.append(PHOTOS_ROOT.resolve())
+
+    raw = os.getenv("PORTAL_PHOTO_NODE_ROOTS", PHOTO_NODE_ROOTS_RAW).strip()
+    if raw:
+        parsed_map: Dict[str, List[str]] = {}
+        if raw.startswith("{"):
+            try:
+                loaded = json.loads(raw)
+                if isinstance(loaded, dict):
+                    for k, v in loaded.items():
+                        if isinstance(v, str):
+                            parsed_map[str(k)] = [v]
+                        elif isinstance(v, list):
+                            parsed_map[str(k)] = [str(item) for item in v if item]
+            except Exception:
+                pass
+        else:
+            for item in raw.split(","):
+                part = item.strip()
+                if not part:
+                    continue
+                if "=" in part:
+                    k, v = part.split("=", 1)
+                    parsed_map.setdefault(k.strip(), []).append(v.strip())
+                else:
+                    parsed_map.setdefault("*", []).append(part)
+
+        for candidate in parsed_map.get(node, []) + parsed_map.get("*", []):
+            if candidate:
+                roots.append(Path(candidate).expanduser().resolve())
+
+    # Deduplicate while preserving order
+    unique: List[Path] = []
+    seen = set()
+    for r in roots:
+        if r not in seen:
+            seen.add(r)
+            unique.append(r)
+    return unique
+
+
+def _resolve_allowed_media_path(
+    raw_path: str,
+    storage_node: str,
+    allowed_exts: set,
+    require_exists: bool = True,
+) -> Optional[Path]:
+    """Resolve raw_path and ensure it lies strictly inside an allowed root for storage_node."""
+    if not raw_path or not raw_path.strip():
+        return None
+    roots = _get_allowed_roots_for_node(storage_node)
+    if not roots:
+        return None
+    try:
+        resolved = Path(raw_path).expanduser().resolve(strict=False)
+    except Exception:
+        return None
+
+    in_allowed_root = False
+    for root in roots:
+        try:
+            resolved.relative_to(root)
+            if resolved != root:
+                in_allowed_root = True
+                break
+        except ValueError:
+            continue
+    if not in_allowed_root:
+        return None
+    if resolved.suffix.lower() not in allowed_exts:
+        return None
+    if require_exists and not resolved.is_file():
+        return None
+    return resolved
+
+
+def _resolve_allowed_thumb_path(raw_path: str) -> Optional[Path]:
+    if not raw_path:
+        return None
+    try:
+        root = THUMBS_DIR.resolve()
+        resolved = Path(raw_path).resolve(strict=False)
+        resolved.relative_to(root)
+        if resolved != root and resolved.is_file():
+            return resolved
+    except Exception:
+        return None
+    return None
 
 
 def _get_conn() -> sqlite3.Connection:
@@ -223,6 +350,7 @@ class DeltaSyncPayload(BaseModel):
 
 def _serialize_row(r: sqlite3.Row) -> Dict[str, Any]:
     taken = r["taken_at"] or ""
+    orig = _resolve_allowed_media_path(r["orig_path"], r["storage_node"], MEDIA_EXTS, require_exists=True)
     return {
         "photo_id": r["photo_id"],
         "filename": r["filename"],
@@ -238,7 +366,7 @@ def _serialize_row(r: sqlite3.Row) -> Dict[str, Any]:
         "ai_caption": r["ai_caption"],
         "ai_tags": r["ai_tags"],
         "size_kb": round((r["size_bytes"] or 0) / 1024, 1),
-        "orig_available": Path(r["orig_path"]).is_file(),
+        "orig_available": orig is not None,
     }
 
 
@@ -272,7 +400,6 @@ def list_photos(
 
         ql = q.strip()
         if ql:
-            # Track A: SQLite FTS5 zero-load full-text search (fallback to LIKE for CJK substrings)
             tokens = [t for t in ql.split() if t]
             fts_expr = " AND ".join(f'"{t.replace(chr(34), "")}"*' for t in tokens)
             try:
@@ -325,16 +452,31 @@ def rescan_local_photos(
 @router.post("/delta-sync")
 def ingest_delta_sync(
     body: DeltaSyncPayload,
+    x_sync_token: Optional[str] = Header(default=None, alias="X-Sync-Token"),
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
-    """Receive incremental photo metadata, 360px WebP thumb & vector BLOB from Mac worker."""
-    _require_access(identity, db)
+    """Receive incremental photo metadata, 360px WebP thumb & vector BLOB from authenticated sync node."""
+    _require_sync_node_auth(identity, db, x_sync_token, authorization)
+    if not SAFE_ID_RE.match(body.photo_id):
+        raise HTTPException(status_code=400, detail="photo_id 格式无效")
+
+    node = (body.storage_node or "macbook").strip()
+    allowed_roots = _get_allowed_roots_for_node(node)
+    if allowed_roots:
+        if _resolve_allowed_media_path(body.orig_path, node, MEDIA_EXTS, require_exists=False) is None:
+            raise HTTPException(status_code=403, detail="原图路径超出该节点允许的媒体根目录")
+        if body.live_video_path and _resolve_allowed_media_path(body.live_video_path, node, VIDEO_EXTS, require_exists=False) is None:
+            raise HTTPException(status_code=403, detail="Live Photo 视频路径超出该节点允许的媒体根目录")
+    elif node == "pi5":
+        raise HTTPException(status_code=403, detail="原图路径超出本地媒体根目录")
+
     conn = _get_conn()
     try:
         thumb_path = ""
         if body.thumb_webp_b64:
-            thumb_file = THUMBS_DIR / f"{Path(body.photo_id).name}.webp"
+            thumb_file = THUMBS_DIR / f"{body.photo_id}.webp"
             thumb_file.write_bytes(base64.b64decode(body.thumb_webp_b64))
             thumb_path = str(thumb_file)
         emb_blob = base64.b64decode(body.embedding_b64) if body.embedding_b64 else None
@@ -343,9 +485,9 @@ def ingest_delta_sync(
             "photo_id": body.photo_id,
             "orig_path": body.orig_path,
             "rel_path": body.rel_path,
-            "filename": body.filename,
+            "filename": Path(body.filename).name or body.photo_id,
             "album": body.album or "默认",
-            "storage_node": body.storage_node or "macbook",
+            "storage_node": node,
             "taken_at": body.taken_at,
             "gps": body.gps,
             "camera_model": body.camera_model,
@@ -384,30 +526,35 @@ async def upload_photo(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    raw = await request.body()
-    if not raw:
-        raise HTTPException(status_code=400, detail="文件内容为空")
-    if len(raw) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="单文件不能超过 50 MB")
-
     safe_name = Path(filename).name
     ext = Path(safe_name).suffix.lower()
     if ext not in IMAGE_EXTS and ext not in VIDEO_EXTS:
         raise HTTPException(status_code=400, detail=f"不支持的格式: {ext or '未知'}")
 
     safe_album = Path(album.strip() or "默认").name
+    if safe_album in (".", ".."):
+        safe_album = "默认"
     dest_dir = PHOTOS_ROOT / safe_album
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / safe_name
     if dest.exists():
         dest = dest_dir / f"{Path(safe_name).stem}_{uuid.uuid4().hex[:6]}{ext}"
-    # Raw byte write — preserves original HEIC/JPG/EXIF untouched
-    dest.write_bytes(raw)
+
+    # Streamed raw byte write — enforces 50 MB cap without buffering entire file in RAM
+    await stream_request_to_file(
+        request,
+        dest,
+        max_bytes=MAX_UPLOAD_BYTES,
+        empty_detail="文件内容为空",
+        too_large_detail="单文件不能超过 50 MB",
+    )
     _scan_local_directory()
     return {"ok": True, "filename": dest.name}
 
 
 def _get_photo_row(photo_id: str) -> sqlite3.Row:
+    if not SAFE_ID_RE.match(photo_id):
+        raise HTTPException(status_code=404, detail="Not Found")
     conn = _get_conn()
     try:
         row = conn.execute("SELECT * FROM photos WHERE photo_id = ?", (photo_id,)).fetchone()
@@ -426,10 +573,11 @@ def get_photo_thumb(
 ):
     _require_access(identity, db)
     row = _get_photo_row(photo_id)
-    if row["thumb_path"] and Path(row["thumb_path"]).is_file():
-        return FileResponse(row["thumb_path"], media_type="image/webp")
-    orig = Path(row["orig_path"])
-    if orig.is_file():
+    thumb = _resolve_allowed_thumb_path(row["thumb_path"])
+    if thumb:
+        return FileResponse(str(thumb), media_type="image/webp")
+    orig = _resolve_allowed_media_path(row["orig_path"], row["storage_node"], MEDIA_EXTS, require_exists=True)
+    if orig:
         thumb_file = THUMBS_DIR / f"{photo_id}.webp"
         if _generate_webp(orig, thumb_file, 380, 76):
             return FileResponse(str(thumb_file), media_type="image/webp")
@@ -446,14 +594,15 @@ def get_photo_preview(
     """Serve 1600px medium-resolution preview for lightbox; falls back to thumb if original node is offline."""
     _require_access(identity, db)
     row = _get_photo_row(photo_id)
-    orig = Path(row["orig_path"])
-    if orig.is_file():
+    orig = _resolve_allowed_media_path(row["orig_path"], row["storage_node"], MEDIA_EXTS, require_exists=True)
+    if orig:
         prev_file = PREVIEWS_DIR / f"{photo_id}_1600.webp"
         if prev_file.is_file() or _generate_webp(orig, prev_file, 1600, 84):
             return FileResponse(str(prev_file), media_type="image/webp")
         return FileResponse(str(orig))
-    if row["thumb_path"] and Path(row["thumb_path"]).is_file():
-        return FileResponse(row["thumb_path"], media_type="image/webp")
+    thumb = _resolve_allowed_thumb_path(row["thumb_path"])
+    if thumb:
+        return FileResponse(str(thumb), media_type="image/webp")
     raise HTTPException(status_code=503, detail=f"原图所在节点 ({row['storage_node']}) 当前离线")
 
 
@@ -467,9 +616,9 @@ def get_photo_original(
     """Zero-reencode raw byte passthrough preserving native HEIC/JPG/DNG/MOV & complete EXIF."""
     _require_access(identity, db)
     row = _get_photo_row(photo_id)
-    orig = Path(row["orig_path"])
-    if not orig.is_file():
-        raise HTTPException(status_code=503, detail=f"原图所在节点 ({row['storage_node']}) 当前离线，暂无法拉取原文件")
+    orig = _resolve_allowed_media_path(row["orig_path"], row["storage_node"], MEDIA_EXTS, require_exists=True)
+    if not orig:
+        raise HTTPException(status_code=503, detail=f"原图所在节点 ({row['storage_node']}) 当前离线或路径不在允许范围内")
     encoded_name = urllib.parse.quote(row["filename"])
     headers = {}
     if download:
@@ -486,14 +635,18 @@ def download_live_photo_bundle(
     """Package original still + paired Live Photo .mov with ZIP_STORED (zero re-encoding)."""
     _require_access(identity, db)
     row = _get_photo_row(photo_id)
-    orig = Path(row["orig_path"])
-    live = Path(row["live_video_path"]) if row["live_video_path"] else None
-    if not orig.is_file():
-        raise HTTPException(status_code=503, detail=f"原图所在节点 ({row['storage_node']}) 当前离线")
+    orig = _resolve_allowed_media_path(row["orig_path"], row["storage_node"], MEDIA_EXTS, require_exists=True)
+    live = (
+        _resolve_allowed_media_path(row["live_video_path"], row["storage_node"], VIDEO_EXTS, require_exists=True)
+        if row["live_video_path"]
+        else None
+    )
+    if not orig:
+        raise HTTPException(status_code=503, detail=f"原图所在节点 ({row['storage_node']}) 当前离线或路径不在允许范围内")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as zf:
         zf.write(orig, arcname=orig.name)
-        if live and live.is_file():
+        if live:
             zf.write(live, arcname=live.name)
     buf.seek(0)
     zip_name = urllib.parse.quote(f"{orig.stem}_live.zip")
@@ -511,14 +664,19 @@ def delete_photo(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
+    if not SAFE_ID_RE.match(photo_id):
+        raise HTTPException(status_code=404, detail="Not Found")
     conn = _get_conn()
     try:
-        row = conn.execute("SELECT orig_path, thumb_path FROM photos WHERE photo_id = ?", (photo_id,)).fetchone()
+        row = conn.execute("SELECT orig_path, thumb_path, storage_node FROM photos WHERE photo_id = ?", (photo_id,)).fetchone()
         if row:
-            if row["orig_path"] and str(Path(row["orig_path"]).resolve()).startswith(str(PHOTOS_ROOT.resolve())):
-                Path(row["orig_path"]).unlink(missing_ok=True)
-            if row["thumb_path"]:
-                Path(row["thumb_path"]).unlink(missing_ok=True)
+            if row["storage_node"] == "pi5":
+                orig = _resolve_allowed_media_path(row["orig_path"], "pi5", MEDIA_EXTS, require_exists=True)
+                if orig:
+                    orig.unlink(missing_ok=True)
+            thumb = _resolve_allowed_thumb_path(row["thumb_path"])
+            if thumb:
+                thumb.unlink(missing_ok=True)
             (PREVIEWS_DIR / f"{photo_id}_1600.webp").unlink(missing_ok=True)
         conn.execute("DELETE FROM photos WHERE photo_id = ?", (photo_id,))
         conn.execute("DELETE FROM photos_fts WHERE photo_id = ?", (photo_id,))

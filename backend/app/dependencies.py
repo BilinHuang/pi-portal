@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from .config import (
     ALL_TIERS,
+    AVAILABLE_SERVICE_STATUSES,
     DEFAULT_PUBLIC_TIERS,
     GUEST_COOKIE_NAME,
     SESSION_COOKIE_NAME,
@@ -15,6 +16,7 @@ from .config import (
 from .database import get_db
 from .models import PermissionGrant, Service, User
 from .security import verify_signed_token
+from sqlalchemy.exc import SQLAlchemyError
 
 
 @dataclass
@@ -151,7 +153,32 @@ def can_launch_service(identity: CurrentIdentity, service: Service) -> bool:
     if not can_view_service(identity, service):
         return False
     status = getattr(service, "status", "active") or "active"
-    return status == "active"
+    return status in AVAILABLE_SERVICE_STATUSES
+
+
+def ensure_service_access(
+    slug: str,
+    identity: CurrentIdentity,
+    db: Session,
+) -> Service:
+    """Fail-closed service guard: raises 404 if DB uninitialized, service missing, or unauthorized."""
+    try:
+        svc = db.query(Service).filter(Service.slug == slug).first()
+    except SQLAlchemyError:
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not svc or not can_launch_service(identity, svc):
+        raise HTTPException(status_code=404, detail="Not Found")
+    return svc
+
+
+def require_service_access(slug: str):
+    """FastAPI dependency factory enforcing fail-closed Stealth 404 access for a service slug."""
+    def _dep(
+        identity: CurrentIdentity = Depends(get_current_identity),
+        db: Session = Depends(get_db),
+    ) -> Service:
+        return ensure_service_access(slug, identity, db)
+    return _dep
 
 
 def require_admin_or_404(

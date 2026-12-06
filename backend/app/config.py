@@ -113,6 +113,23 @@ SERVICE_STATUS_META = {
     },
 }
 
+AVAILABLE_SERVICE_STATUSES = {
+    status_key
+    for status_key, meta in SERVICE_STATUS_META.items()
+    if meta.get("is_available")
+}
+
+# Node authentication & security boundaries
+PHOTO_SYNC_TOKEN = os.getenv("PORTAL_PHOTO_SYNC_TOKEN", "").strip()
+PHOTO_NODE_ROOTS_RAW = os.getenv("PORTAL_PHOTO_NODE_ROOTS", "").strip()
+MAC_WORKER_TOKEN = os.getenv("MAC_WORKER_TOKEN", "").strip()
+MAC_AI_ALLOWED_HOSTS = [
+    h.strip().lower()
+    for h in os.getenv("MAC_AI_ALLOWED_HOSTS", "").split(",")
+    if h.strip()
+]
+MAX_TRANSCODE_UPLOAD_BYTES = int(os.getenv("PORTAL_TRANSCODE_MAX_UPLOAD_MB", "512")) * 1024 * 1024
+
 DEFAULT_TIMEZONES = [
     {"id": "shanghai", "city": "上海", "country": "CN", "tz": "Asia/Shanghai"},
     {"id": "tokyo", "city": "东京", "country": "JP", "tz": "Asia/Tokyo"},

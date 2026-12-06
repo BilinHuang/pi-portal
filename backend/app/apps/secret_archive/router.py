@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 
 from ...config import DATA_DIR
 from ...database import get_db
-from ...dependencies import CurrentIdentity, can_launch_service, get_current_identity
+from ...dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 from ...models import Service
+from ...upload_utils import stream_request_to_file
 
 router = APIRouter(prefix="/api/archive", tags=["secret-archive"])
 
@@ -29,9 +30,7 @@ MAX_UPLOAD_BYTES = 80 * 1024 * 1024
 
 
 def _require_access(identity: CurrentIdentity, db: Session) -> None:
-    svc = db.query(Service).filter(Service.slug == "secret-archive").first()
-    if svc and not can_launch_service(identity, svc):
-        raise HTTPException(status_code=404, detail="Not Found")
+    ensure_service_access("secret-archive", identity, db)
 
 
 def _safe_resolve(rel_path: str, allow_root: bool = False) -> Path:
@@ -39,7 +38,9 @@ def _safe_resolve(rel_path: str, allow_root: bool = False) -> Path:
     root = VAULT_ROOT.resolve()
     cleaned = rel_path.strip().lstrip("/\\")
     target = (root / cleaned).resolve() if cleaned else root
-    if target != root and not str(target).startswith(str(root) + "/"):
+    try:
+        target.relative_to(root)
+    except ValueError:
         raise HTTPException(status_code=404, detail="Not Found")
     if not allow_root and target == root:
         raise HTTPException(status_code=404, detail="Not Found")
@@ -96,7 +97,6 @@ def browse_archive(
     ql = q.strip().lower()
     tl = tag.strip()
 
-    # Full-text / tag search mode across entire vault
     if ql or tl:
         matches: List[Dict[str, Any]] = []
         for p in sorted(root.rglob("*")):
@@ -226,14 +226,18 @@ async def upload_archive_file(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    raw = await request.body()
-    if not raw:
-        raise HTTPException(status_code=400, detail="文件为空")
-    if len(raw) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="单文件不能超过 80 MB")
     dest_dir = _safe_resolve(dir, allow_root=True)
-    dest = dest_dir / Path(filename).name
-    dest.write_bytes(raw)
+    safe_name = Path(filename).name
+    if not safe_name or safe_name in (".", ".."):
+        raise HTTPException(status_code=400, detail="文件名无效")
+    dest = dest_dir / safe_name
+    await stream_request_to_file(
+        request,
+        dest,
+        max_bytes=MAX_UPLOAD_BYTES,
+        empty_detail="文件为空",
+        too_large_detail="单文件不能超过 80 MB",
+    )
     return {"ok": True, "name": dest.name}
 
 

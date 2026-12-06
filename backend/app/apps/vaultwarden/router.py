@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ...config import DATA_DIR
 from ...database import get_db
-from ...dependencies import CurrentIdentity, can_launch_service, get_current_identity
+from ...dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 from ...models import Service
 
 router = APIRouter(prefix="/api/vault", tags=["vaultwarden"])
@@ -39,9 +39,7 @@ DEFAULT_STATE: Dict[str, Any] = {
 
 
 def _require_access(identity: CurrentIdentity, db: Session) -> None:
-    svc = db.query(Service).filter(Service.slug == "vaultwarden").first()
-    if svc and not can_launch_service(identity, svc):
-        raise HTTPException(status_code=404, detail="Not Found")
+    ensure_service_access("vaultwarden", identity, db)
 
 
 def _load_state() -> Dict[str, Any]:

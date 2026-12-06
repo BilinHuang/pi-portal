@@ -50,7 +50,15 @@
     .entry-main { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
     .entry-name { font-weight: 500; cursor: pointer; color: var(--text-main); background: none; border: none; padding: 0; text-align: left; }
     .entry-name:hover { color: var(--accent); }
-    .entry-sub { font-size: 0.76rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .entry-sub {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
     .preview-pane {
       background: var(--bg-inset);
       border-radius: 12px;
@@ -72,7 +80,7 @@
   </style>
 </head>
 <body>
-  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+  <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
 
   <main class="app-shell arc-shell">
     <div class="arc-head">
@@ -82,27 +90,28 @@
       </div>
       <div class="row-actions">
         <input type="file" id="arc-upload" multiple class="hidden" />
-        <button type="button" class="btn btn-outline" onclick="createFolder()">新建目录</button>
-        <button type="button" class="btn btn-accent" onclick="document.getElementById('arc-upload').click()">上传归档</button>
+        <button type="button" class="btn btn-outline" id="btn-new-folder">新建目录</button>
+        <button type="button" class="btn btn-accent" id="btn-upload">上传归档</button>
       </div>
     </div>
 
     <div class="arc-toolbar">
       <div class="row-actions">
-        <select id="f-tag" onchange="loadDir(currentDir)"><option value="">全部标签</option></select>
+        <select id="f-tag"><option value="">全部标签</option></select>
       </div>
-      <input type="search" id="f-q" style="min-width:260px;" placeholder="全文检索文件名、标签与文档正文…" oninput="loadDir(currentDir)" />
+      <input type="search" id="f-q" style="min-width:260px;" placeholder="全文检索文件名、标签与文档正文…" />
     </div>
 
     <div class="crumb" id="crumb-bar"></div>
     <div class="list-group" id="entry-list"></div>
   </main>
 
-  <div class="modal-backdrop hidden" id="preview-modal" onclick="if(event.target===this) closePreview()">
+  <!-- Preview Modal -->
+  <div class="modal-backdrop hidden" id="preview-modal">
     <div class="modal-card modal-wide">
       <div class="modal-header">
         <h3 id="pv-title">只读预览</h3>
-        <button type="button" class="modal-close" aria-label="关闭" onclick="closePreview()">✕</button>
+        <button type="button" class="modal-close" aria-label="关闭" data-close-modal="preview-modal">✕</button>
       </div>
       <div id="pv-body"></div>
       <div class="modal-actions" style="margin-top:0.85rem;justify-content:space-between;align-items:center;">
@@ -112,12 +121,68 @@
     </div>
   </div>
 
+  <!-- Create Folder Modal -->
+  <div class="modal-backdrop hidden" id="folder-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>新建目录</h3>
+        <button type="button" class="modal-close" aria-label="关闭" data-close-modal="folder-modal">✕</button>
+      </div>
+      <form id="form-folder">
+        <div class="form-group">
+          <label for="folder-name-input">目录名称</label>
+          <input type="text" id="folder-name-input" maxlength="80" placeholder="例如：税务记录 / 合同归档" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="folder-modal">取消</button>
+          <button type="submit" class="btn btn-accent">创建</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Tags Modal -->
+  <div class="modal-backdrop hidden" id="tags-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="tags-modal-title">编辑标签</h3>
+        <button type="button" class="modal-close" aria-label="关闭" data-close-modal="tags-modal">✕</button>
+      </div>
+      <form id="form-tags">
+        <div class="form-group">
+          <label for="tags-input">标签（用英文逗号分隔）</label>
+          <input type="text" id="tags-input" placeholder="例如：重要, 证件, 2026" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="tags-modal">取消</button>
+          <button type="submit" class="btn btn-accent">保存标签</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirm Modal -->
+  <div class="modal-backdrop hidden" id="delete-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>确认删除</h3>
+        <button type="button" class="modal-close" aria-label="关闭" data-close-modal="delete-modal">✕</button>
+      </div>
+      <p class="secondary" id="delete-modal-msg" style="margin-bottom:1rem;"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close-modal="delete-modal">取消</button>
+        <button type="button" class="btn btn-accent" id="btn-confirm-delete" style="background:var(--danger);">永久删除</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast"></div>
 
   <script>
     let currentDir = "";
+    let editingTagRelPath = "";
+    let pendingDeleteRelPath = "";
 
-    function esc(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
     function toast(msg) {
       const t = document.getElementById("toast");
       t.textContent = msg;
@@ -126,125 +191,307 @@
       window.__t = setTimeout(() => t.classList.add("hidden"), 2300);
     }
 
+    function openModal(id) {
+      document.getElementById(id).classList.remove("hidden");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+
+    ["preview-modal", "folder-modal", "tags-modal", "delete-modal"].forEach((id) => {
+      const el = document.getElementById(id);
+      el.addEventListener("click", (ev) => {
+        if (ev.target === el) closeModal(id);
+      });
+    });
+
+    function renderBreadcrumbs(searchMode) {
+      const crumb = document.getElementById("crumb-bar");
+      crumb.replaceChildren();
+      if (searchMode) {
+        const span = document.createElement("span");
+        span.textContent = "全局检索结果";
+        crumb.appendChild(span);
+        return;
+      }
+
+      const rootBtn = document.createElement("button");
+      rootBtn.type = "button";
+      rootBtn.className = "btn-action";
+      rootBtn.textContent = "根目录";
+      rootBtn.addEventListener("click", () => loadDir(""));
+      crumb.appendChild(rootBtn);
+
+      const parts = currentDir ? currentDir.split("/") : [];
+      let acc = "";
+      for (const part of parts) {
+        acc = acc ? `${acc}/${part}` : part;
+        const targetPath = acc;
+        const sep = document.createElement("span");
+        sep.textContent = "/";
+        crumb.appendChild(sep);
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-action";
+        btn.textContent = part;
+        btn.addEventListener("click", () => loadDir(targetPath));
+        crumb.appendChild(btn);
+      }
+    }
+
+    function renderEntries(entries) {
+      const list = document.getElementById("entry-list");
+      list.replaceChildren();
+      if (!entries.length) {
+        const empty = document.createElement("div");
+        empty.className = "list-row list-empty";
+        empty.textContent = "当前目录为空";
+        list.appendChild(empty);
+        return;
+      }
+
+      for (const entry of entries) {
+        const row = document.createElement("div");
+        row.className = "list-row";
+
+        if (entry.kind === "dir") {
+          const nameBtn = document.createElement("button");
+          nameBtn.type = "button";
+          nameBtn.className = "entry-name";
+          nameBtn.textContent = `${entry.name}/`;
+          nameBtn.addEventListener("click", () => loadDir(entry.rel_path));
+
+          const badge = document.createElement("span");
+          badge.className = "secondary";
+          badge.textContent = "目录";
+
+          row.append(nameBtn, badge);
+          list.appendChild(row);
+          continue;
+        }
+
+        const main = document.createElement("div");
+        main.className = "entry-main";
+
+        const nameBtn = document.createElement("button");
+        nameBtn.type = "button";
+        nameBtn.className = "entry-name";
+        nameBtn.textContent = entry.name;
+        nameBtn.addEventListener("click", () => openPreview(entry.rel_path));
+
+        const sub = document.createElement("span");
+        sub.className = "entry-sub";
+        const metaText = document.createElement("span");
+        metaText.textContent = `${entry.size_kb} KB · ${(entry.mtime || "").slice(0, 10)}`;
+        sub.appendChild(metaText);
+
+        for (const t of entry.tags || []) {
+          const tagBadge = document.createElement("span");
+          tagBadge.className = "circle-badge";
+          tagBadge.textContent = t;
+          sub.appendChild(tagBadge);
+        }
+
+        main.append(nameBtn, sub);
+
+        const actions = document.createElement("div");
+        actions.className = "row-actions";
+
+        if (entry.previewable) {
+          const pvBtn = document.createElement("button");
+          pvBtn.type = "button";
+          pvBtn.className = "btn-action";
+          pvBtn.textContent = "预览";
+          pvBtn.addEventListener("click", () => openPreview(entry.rel_path));
+          actions.appendChild(pvBtn);
+        }
+
+        const tagBtn = document.createElement("button");
+        tagBtn.type = "button";
+        tagBtn.className = "btn-action";
+        tagBtn.textContent = "标签";
+        tagBtn.addEventListener("click", () => openTagsModal(entry.rel_path, entry.name, entry.tags || []));
+        actions.appendChild(tagBtn);
+
+        const dlLink = document.createElement("a");
+        dlLink.className = "btn-action";
+        dlLink.textContent = "下载";
+        dlLink.href = `/api/archive/file?path=${encodeURIComponent(entry.rel_path)}&download=1`;
+        actions.appendChild(dlLink);
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn-action destructive";
+        delBtn.textContent = "删除";
+        delBtn.addEventListener("click", () => openDeleteModal(entry.rel_path, entry.name));
+        actions.appendChild(delBtn);
+
+        row.append(main, actions);
+        list.appendChild(row);
+      }
+    }
+
     async function loadDir(dir = "") {
       currentDir = dir;
       const q = document.getElementById("f-q").value.trim();
       const tag = document.getElementById("f-tag").value;
       const res = await fetch(`/api/archive/browse?${new URLSearchParams({ dir, q, tag })}`);
+      if (!res.ok) {
+        toast("加载归档列表失败");
+        return;
+      }
       const data = await res.json();
 
       document.getElementById("vault-meta").textContent = `归档卷：${data.vault_dir}`;
 
       const tagSel = document.getElementById("f-tag");
       const prevT = tagSel.value;
-      tagSel.innerHTML = '<option value="">全部标签</option>' +
-        (data.all_tags || []).map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+      tagSel.replaceChildren();
+      const allOpt = document.createElement("option");
+      allOpt.value = "";
+      allOpt.textContent = "全部标签";
+      tagSel.appendChild(allOpt);
+      for (const t of data.all_tags || []) {
+        const opt = document.createElement("option");
+        opt.value = t;
+        opt.textContent = t;
+        tagSel.appendChild(opt);
+      }
       if ([...tagSel.options].some((o) => o.value === prevT)) tagSel.value = prevT;
 
-      const crumb = document.getElementById("crumb-bar");
-      if (data.search_mode) {
-        crumb.innerHTML = '<span>全局检索结果</span>';
-      } else {
-        const parts = currentDir ? currentDir.split("/") : [];
-        let acc = "";
-        crumb.innerHTML = `<button type="button" class="btn-action" onclick="loadDir('')">根目录</button>` +
-          parts.map((p) => {
-            acc = acc ? `${acc}/${p}` : p;
-            return `/ <button type="button" class="btn-action" onclick="loadDir('${esc(acc)}')">${esc(p)}</button>`;
-          }).join(" ");
-      }
-
-      const list = document.getElementById("entry-list");
-      const entries = data.entries || [];
-      if (!entries.length) {
-        list.innerHTML = '<div class="list-row list-empty">当前目录为空</div>';
-        return;
-      }
-      list.innerHTML = entries.map((e) => {
-        if (e.kind === "dir") {
-          return `
-            <div class="list-row">
-              <button type="button" class="entry-name" onclick="loadDir('${esc(e.rel_path)}')">${esc(e.name)}/</button>
-              <span class="secondary">目录</span>
-            </div>
-          `;
-        }
-        const tagHtml = (e.tags || []).map((t) => `<span class="circle-badge">${esc(t)}</span>`).join(" ");
-        return `
-          <div class="list-row">
-            <div class="entry-main">
-              <button type="button" class="entry-name" onclick="openPreview('${esc(e.rel_path)}')">${esc(e.name)}</button>
-              <span class="entry-sub">${e.size_kb} KB · ${esc(e.mtime.slice(0, 10))} ${tagHtml}</span>
-            </div>
-            <div class="row-actions">
-              ${e.previewable ? `<button type="button" class="btn-action" onclick="openPreview('${esc(e.rel_path)}')">预览</button>` : ""}
-              <button type="button" class="btn-action" onclick="editTags('${esc(e.rel_path)}', '${esc((e.tags || []).join(","))}')">标签</button>
-              <a class="btn-action" href="/api/archive/file?path=${encodeURIComponent(e.rel_path)}&download=1">下载</a>
-              <button type="button" class="btn-action destructive" onclick="delFile('${esc(e.rel_path)}')">删除</button>
-            </div>
-          </div>
-        `;
-      }).join("");
+      renderBreadcrumbs(Boolean(data.search_mode));
+      renderEntries(data.entries || []);
     }
 
     async function openPreview(relPath) {
       const res = await fetch(`/api/archive/preview?path=${encodeURIComponent(relPath)}`);
+      if (!res.ok) {
+        toast("预览加载失败");
+        return;
+      }
       const d = await res.json();
       document.getElementById("pv-title").textContent = d.name;
       document.getElementById("pv-sha").textContent = `SHA-256: ${d.sha256}`;
       document.getElementById("pv-download").href = `/api/archive/file?path=${encodeURIComponent(relPath)}&download=1`;
+
       const body = document.getElementById("pv-body");
+      body.replaceChildren();
       if (d.kind === "pdf") {
-        body.innerHTML = `<iframe class="pdf-frame" src="/api/archive/file?path=${encodeURIComponent(relPath)}"></iframe>`;
+        const frame = document.createElement("iframe");
+        frame.className = "pdf-frame";
+        frame.src = `/api/archive/file?path=${encodeURIComponent(relPath)}`;
+        body.appendChild(frame);
       } else if (d.kind === "markdown" || d.kind === "text") {
-        body.innerHTML = `<div class="preview-pane">${esc(d.content)}</div>`;
+        const pane = document.createElement("div");
+        pane.className = "preview-pane";
+        pane.textContent = d.content || "";
+        body.appendChild(pane);
       } else {
-        body.innerHTML = `<div class="preview-pane">此文件类型为二进制归档，请点击右下角「下载原文件」。</div>`;
+        const pane = document.createElement("div");
+        pane.className = "preview-pane";
+        pane.textContent = "此文件类型为二进制归档，请点击右下角「下载原文件」。";
+        body.appendChild(pane);
       }
-      document.getElementById("preview-modal").classList.remove("hidden");
+      openModal("preview-modal");
     }
 
-    function closePreview() { document.getElementById("preview-modal").classList.add("hidden"); }
+    function openFolderModal() {
+      const input = document.getElementById("folder-name-input");
+      input.value = "";
+      openModal("folder-modal");
+      input.focus();
+    }
 
-    async function createFolder() {
-      const name = prompt("输入新目录名称：");
-      if (!name || !name.trim()) return;
-      await fetch("/api/archive/folder", {
+    function openTagsModal(relPath, displayName, currentTags) {
+      editingTagRelPath = relPath;
+      document.getElementById("tags-modal-title").textContent = `编辑标签 · ${displayName}`;
+      const input = document.getElementById("tags-input");
+      input.value = (currentTags || []).join(", ");
+      openModal("tags-modal");
+      input.focus();
+    }
+
+    function openDeleteModal(relPath, displayName) {
+      pendingDeleteRelPath = relPath;
+      document.getElementById("delete-modal-msg").textContent = `确定永久删除归档文件「${displayName}」吗？此操作不可撤销。`;
+      openModal("delete-modal");
+    }
+
+    document.getElementById("btn-new-folder").addEventListener("click", openFolderModal);
+    document.getElementById("btn-upload").addEventListener("click", () => {
+      document.getElementById("arc-upload").click();
+    });
+    document.getElementById("f-tag").addEventListener("change", () => loadDir(currentDir));
+    document.getElementById("f-q").addEventListener("input", () => loadDir(currentDir));
+
+    document.getElementById("form-folder").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const name = document.getElementById("folder-name-input").value.trim();
+      if (!name) return;
+      const res = await fetch("/api/archive/folder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ parent: currentDir, name: name.trim() }),
+        body: JSON.stringify({ parent: currentDir, name }),
       });
+      if (!res.ok) {
+        toast("目录创建失败");
+        return;
+      }
+      closeModal("folder-modal");
+      toast("目录已创建");
       loadDir(currentDir);
-    }
+    });
 
-    async function editTags(relPath, cur) {
-      const val = prompt("输入标签（用英文逗号分隔）：", cur);
-      if (val === null) return;
-      await fetch("/api/archive/tags", {
+    document.getElementById("form-tags").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!editingTagRelPath) return;
+      const val = document.getElementById("tags-input").value;
+      const res = await fetch("/api/archive/tags", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rel_path: relPath, tags: val.split(",") }),
+        body: JSON.stringify({ rel_path: editingTagRelPath, tags: val.split(",") }),
       });
+      if (!res.ok) {
+        toast("标签保存失败");
+        return;
+      }
+      closeModal("tags-modal");
+      toast("标签已更新");
       loadDir(currentDir);
-    }
+    });
 
-    async function delFile(relPath) {
-      if (!confirm("确定永久删除该归档文件吗？")) return;
-      await fetch(`/api/archive/file?path=${encodeURIComponent(relPath)}`, { method: "DELETE" });
+    document.getElementById("btn-confirm-delete").addEventListener("click", async () => {
+      if (!pendingDeleteRelPath) return;
+      const res = await fetch(`/api/archive/file?path=${encodeURIComponent(pendingDeleteRelPath)}`, {
+        method: "DELETE",
+      });
+      closeModal("delete-modal");
+      if (!res.ok) {
+        toast("删除失败");
+        return;
+      }
       toast("已删除");
       loadDir(currentDir);
-    }
+    });
 
     document.getElementById("arc-upload").addEventListener("change", async (e) => {
       const files = Array.from(e.target.files || []);
+      let uploaded = 0;
       for (const f of files) {
-        await fetch(`/api/archive/upload?dir=${encodeURIComponent(currentDir)}&filename=${encodeURIComponent(f.name)}`, {
+        const res = await fetch(`/api/archive/upload?dir=${encodeURIComponent(currentDir)}&filename=${encodeURIComponent(f.name)}`, {
           method: "POST",
           body: f,
         });
+        if (res.ok) uploaded += 1;
       }
       e.target.value = "";
-      toast(`已归档 ${files.length} 个文件`);
+      toast(`已归档 ${uploaded} 个文件`);
       loadDir(currentDir);
     });
 
