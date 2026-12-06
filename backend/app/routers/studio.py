@@ -1071,7 +1071,7 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.2" />
   <script src="/static/js/appearance.js?v=1"></script>
   <style>
     .studio-shell {{

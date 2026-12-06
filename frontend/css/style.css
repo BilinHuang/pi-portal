@@ -1181,6 +1181,43 @@ textarea {
   margin-right: 0.15rem;
 }
 
+/* Apple Web editorial sub-page bar & pill back button */
+:root[data-style="apple-web"] .page-nav {
+  padding: 0.65rem 1.5rem;
+  border-bottom: 1px solid var(--separator);
+}
+
+:root[data-style="apple-web"] .back-link {
+  gap: 0.4rem;
+  padding: 0.32rem 0.85rem 0.32rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-main);
+  background: var(--bg-card);
+  border: 1px solid var(--separator);
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+:root[data-style="apple-web"] .back-link:hover {
+  text-decoration: none;
+  background: var(--bg-card-hover);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+:root[data-style="apple-web"] .back-link::before {
+  content: "←";
+  width: auto;
+  height: auto;
+  border: none;
+  transform: none;
+  margin-right: 0;
+  font-size: 0.95em;
+  line-height: 1;
+}
+
 .app-shell.narrow {
   max-width: 720px;
   padding-top: 1.5rem;

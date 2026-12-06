@@ -107,7 +107,7 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.2" />
   <script src="/static/js/appearance.js?v=1"></script>
   <style>
     .notes-head {{
@@ -580,7 +580,7 @@ def _render_speedtest_app(service: Service, identity: CurrentIdentity) -> str:
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.2" />
   <script src="/static/js/appearance.js?v=1"></script>
   <style>
     .st-subtitle {{
@@ -982,7 +982,7 @@ def builtin_mini_app(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.2" />
   <script src="/static/js/appearance.js?v=1"></script>
 </head>
 <body>
