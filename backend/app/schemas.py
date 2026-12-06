@@ -138,19 +138,40 @@ class CreateServiceRequest(BaseModel):
     icon: str = Field(default="⚡", max_length=64)
     tier: str = Field(..., pattern=r"^(6\+|9\+|12\+|15\+|18\+)$")
     target_url: str = Field(..., min_length=1, max_length=500)
-    status: str = Field(default="active", pattern=r"^(active|disabled|offline|wip)$")
+    status: str = Field(default="active", pattern=r"^(active|standby|disabled|offline|wip)$")
     open_in_new_tab: bool = True
     sort_order: int = 1
 
 
 class UpdateServiceStatusRequest(BaseModel):
-    status: str = Field(..., pattern=r"^(active|disabled|offline|wip)$")
+    status: str = Field(..., pattern=r"^(active|standby|disabled|offline|wip)$")
 
 
 class UpdateServicePlacementRequest(BaseModel):
     tier: Optional[str] = Field(default=None, pattern=r"^(6\+|9\+|12\+|15\+|18\+)$")
     sort_order: Optional[int] = Field(default=None, ge=0, le=999)
     direction: Optional[str] = Field(default=None, pattern=r"^(up|down)$")
+
+
+class UpdateServiceRequest(BaseModel):
+    slug: Optional[str] = Field(default=None, min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    description: Optional[str] = Field(default=None, max_length=300)
+    icon: Optional[str] = Field(default=None, max_length=64)
+    tier: Optional[str] = Field(default=None, pattern=r"^(6\+|9\+|12\+|15\+|18\+)$")
+    target_url: Optional[str] = Field(default=None, min_length=1, max_length=500)
+    status: Optional[str] = Field(default=None, pattern=r"^(active|standby|disabled|offline|wip)$")
+    open_in_new_tab: Optional[bool] = None
+    sort_order: Optional[int] = Field(default=None, ge=0, le=999)
+
+
+class UpdateActivationCodeRequest(BaseModel):
+    code: Optional[str] = Field(default=None, min_length=2, max_length=64)
+    description: Optional[str] = Field(default=None, max_length=200)
+    grant_tier: Optional[str] = Field(default=None, max_length=64)
+    grant_service_slug: Optional[str] = Field(default=None, max_length=64)
+    max_uses: Optional[int] = Field(default=None, ge=-1)
+    is_active: Optional[bool] = None
 
 
 # Admin User & AI Quota Schemas
@@ -175,6 +196,16 @@ class AdminCreateUserRequest(BaseModel):
     user_tag: str = Field(default="手动创建", max_length=32)
     ai_daily_limit: int = Field(default=50, ge=-1)
     ai_rpm_limit: int = Field(default=10, ge=1)
+
+
+class AdminUpdateUserRequest(BaseModel):
+    username: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    password: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    role: Optional[str] = Field(default=None, pattern=r"^(admin|user)$")
+    user_tag: Optional[str] = Field(default=None, max_length=32)
+    ai_daily_limit: Optional[int] = Field(default=None, ge=-1)
+    ai_used_today: Optional[int] = Field(default=None, ge=0)
+    ai_rpm_limit: Optional[int] = Field(default=None, ge=1)
 
 
 class AdminResetPasswordRequest(BaseModel):

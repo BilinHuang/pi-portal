@@ -64,12 +64,21 @@ const Dashboard = {
 
       if (this.isAdmin) {
         adminSwitchPanel?.classList.remove("hidden");
+        this.applySavedSwitchState();
       } else {
         adminSwitchPanel?.classList.add("hidden");
       }
     } catch (err) {
       console.error("Failed to load identity:", err);
     }
+  },
+
+  applySavedSwitchState() {
+    const collapsed = localStorage.getItem("pi_admin_switch_collapsed") === "1";
+    const grid = document.getElementById("admin-switch-grid");
+    const btn = document.getElementById("btn-toggle-switch-grid");
+    if (grid) grid.classList.toggle("hidden", collapsed);
+    if (btn) btn.textContent = collapsed ? "展开" : "收起";
   },
 
   async loadAdminSwitchPanel() {
@@ -80,6 +89,7 @@ const Dashboard = {
       const services = await API.adminListServices();
       const states = [
         { key: "active", label: "运行中" },
+        { key: "standby", label: "待机" },
         { key: "disabled", label: "已关闭" },
         { key: "offline", label: "离线" },
         { key: "wip", label: "待开发" },

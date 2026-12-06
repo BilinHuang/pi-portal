@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pi 5 Portal</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
 </head>
 <body>
   <div class="app-shell">
     <!-- Top Header -->
-    <header class="top-nav">
+    <header class="top-nav" id="top-nav">
       <div class="brand">
         <div>
           <h1 class="brand-title">Pi 5</h1>
@@ -31,6 +31,7 @@
 
           <!-- Dropdown Menu -->
           <div class="user-dropdown-menu hidden" id="user-dropdown-menu">
+            <button type="button" class="dropdown-item" id="menu-item-appearance">外观设置</button>
             <button type="button" class="dropdown-item" id="menu-item-activate">输入激活码</button>
             <button type="button" class="dropdown-item hidden" id="menu-item-admin">管理中心</button>
             <button type="button" class="dropdown-item" id="menu-item-login">登录</button>
@@ -44,7 +45,6 @@
     <!-- World Clock Widget Section -->
     <section class="widget-section" aria-label="多地时钟">
       <div class="section-header-compact">
-        <span class="section-tag">多地时钟</span>
         <span class="section-hint" id="telemetry-summary"></span>
       </div>
       <div class="clock-grid" id="clock-grid">
@@ -55,14 +55,8 @@
     <!-- Admin Feature Switch Center -->
     <section class="admin-switch-panel hidden" id="admin-switch-panel" aria-label="服务状态开关">
       <div class="admin-switch-header">
-        <div>
-          <span class="admin-switch-badge">管理员</span>
-          <h2 class="admin-switch-title">服务状态与位置控制台</h2>
-          <p class="admin-switch-subtitle">
-            直接调整各服务的所属分级（6+ ~ 18+）、分类内先后位置（↑ / ↓）及运行状态。
-          </p>
-        </div>
-        <button class="btn btn-outline" id="btn-toggle-switch-grid">收起</button>
+        <h2 class="admin-switch-title">服务状态与位置控制台</h2>
+        <button type="button" class="btn btn-outline" id="btn-toggle-switch-grid">收起</button>
       </div>
       <div class="admin-switch-grid" id="admin-switch-grid">
         <!-- Populated dynamically by dashboard.js -->
@@ -328,6 +322,7 @@
           <input type="number" id="new-svc-order" placeholder="排序位置" value="1" min="0" />
           <select id="new-svc-status">
             <option value="active">运行中</option>
+            <option value="standby">待机（按需唤醒）</option>
             <option value="disabled">已关闭</option>
             <option value="offline">暂不可用</option>
             <option value="wip">待开发</option>
@@ -356,11 +351,212 @@
     </div>
   </div>
 
+  <!-- Modal: Edit User (All Fields) -->
+  <div class="modal-backdrop hidden" id="modal-edit-user">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>编辑用户设置</h3>
+        <button type="button" class="modal-close" aria-label="关闭" data-close="modal-edit-user">✕</button>
+      </div>
+      <form id="form-edit-user">
+        <input type="hidden" id="edit-user-id" />
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="edit-user-name">用户名</label>
+            <input type="text" id="edit-user-name" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-user-pwd">新密码（留空不修改）</label>
+            <input type="text" id="edit-user-pwd" placeholder="留空保持不变" />
+          </div>
+        </div>
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="edit-user-tag">分类标签</label>
+            <input type="text" id="edit-user-tag" maxlength="32" />
+          </div>
+          <div class="form-group">
+            <label for="edit-user-role">角色</label>
+            <select id="edit-user-role" class="reg-select">
+              <option value="user">普通用户</option>
+              <option value="admin">管理员</option>
+            </select>
+          </div>
+        </div>
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="edit-user-ai-daily">每日 AI 配额 (-1 无限)</label>
+            <input type="number" id="edit-user-ai-daily" min="-1" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-user-ai-rpm">每分钟频次 (RPM)</label>
+            <input type="number" id="edit-user-ai-rpm" min="1" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="edit-user-ai-used">今日已用次数</label>
+          <input type="number" id="edit-user-ai-used" min="0" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="modal-edit-user">取消</button>
+          <button type="submit" class="btn btn-accent">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Activation Code (All Fields) -->
+  <div class="modal-backdrop hidden" id="modal-edit-code">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>编辑激活码</h3>
+        <button type="button" class="modal-close" aria-label="关闭" data-close="modal-edit-code">✕</button>
+      </div>
+      <form id="form-edit-code">
+        <input type="hidden" id="edit-code-id" />
+        <div class="form-group">
+          <label for="edit-code-str">激活码</label>
+          <input type="text" id="edit-code-str" required />
+        </div>
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="edit-code-tier">解锁权限组</label>
+            <input type="text" id="edit-code-tier" placeholder="如 <=12+ 或 *" />
+          </div>
+          <div class="form-group">
+            <label for="edit-code-slug">单服务 slug</label>
+            <input type="text" id="edit-code-slug" placeholder="可选" />
+          </div>
+        </div>
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="edit-code-max">最大次数 (-1 无限)</label>
+            <input type="number" id="edit-code-max" min="-1" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-code-active">启用状态</label>
+            <select id="edit-code-active" class="reg-select">
+              <option value="1">启用</option>
+              <option value="0">停用</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="edit-code-desc">备注说明</label>
+          <input type="text" id="edit-code-desc" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="modal-edit-code">取消</button>
+          <button type="submit" class="btn btn-accent">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Service (All Fields) -->
+  <div class="modal-backdrop hidden" id="modal-edit-service">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>编辑服务设置</h3>
+        <button type="button" class="modal-close" aria-label="关闭" data-close="modal-edit-service">✕</button>
+      </div>
+      <form id="form-edit-service">
+        <input type="hidden" id="edit-svc-id" />
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="edit-svc-name">服务名称</label>
+            <input type="text" id="edit-svc-name" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-svc-icon">图标</label>
+            <input type="text" id="edit-svc-icon" required />
+          </div>
+        </div>
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="edit-svc-slug">Slug 标识</label>
+            <input type="text" id="edit-svc-slug" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-svc-tier">所属分级</label>
+            <select id="edit-svc-tier" class="reg-select">
+              <option value="6+">公共基础 (6+)</option>
+              <option value="9+">家庭共享 (9+)</option>
+              <option value="12+">云端开发 (12+)</option>
+              <option value="15+">核心网络 (15+)</option>
+              <option value="18+">私密专区 (18+)</option>
+            </select>
+          </div>
+        </div>
+        <div class="reg-row-2">
+          <div class="form-group">
+            <label for="edit-svc-status">运行状态</label>
+            <select id="edit-svc-status" class="reg-select">
+              <option value="active">运行中</option>
+              <option value="standby">待机（按需唤醒）</option>
+              <option value="disabled">已关闭</option>
+              <option value="offline">暂不可用</option>
+              <option value="wip">待开发</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="edit-svc-order">分类内排序</label>
+            <input type="number" id="edit-svc-order" min="0" max="999" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="edit-svc-url">目标 URL</label>
+          <input type="text" id="edit-svc-url" required />
+        </div>
+        <div class="form-group">
+          <label for="edit-svc-desc">服务简介</label>
+          <input type="text" id="edit-svc-desc" />
+        </div>
+        <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;">
+          <label for="edit-svc-newtab" style="margin:0;">在新标签页打开</label>
+          <label class="switch"><input type="checkbox" id="edit-svc-newtab" /><span></span></label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="modal-edit-service">取消</button>
+          <button type="submit" class="btn btn-accent">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Appearance Settings (System-level CSS theme & style switcher) -->
+  <div class="modal-backdrop hidden" id="modal-appearance">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>外观设置</h3>
+        <button type="button" class="modal-close" aria-label="关闭" data-close="modal-appearance">✕</button>
+      </div>
+      <div class="form-group">
+        <label>界面风格</label>
+        <div class="state-segmented" style="grid-template-columns:repeat(2,1fr);" id="style-switcher">
+          <button type="button" class="state-btn" data-style-opt="ios">Apple App（分组卡片）</button>
+          <button type="button" class="state-btn" data-style-opt="apple-web">Apple Web（网页极简）</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>明暗主题</label>
+        <div class="state-segmented" style="grid-template-columns:repeat(3,1fr);" id="theme-switcher">
+          <button type="button" class="state-btn" data-theme-opt="auto">跟随系统</button>
+          <button type="button" class="state-btn" data-theme-opt="light">浅色</button>
+          <button type="button" class="state-btn" data-theme-opt="dark">深色</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-accent" data-close="modal-appearance">完成</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast"></div>
 
-  <script src="/static/js/api.js?v=2.3"></script>
+  <script src="/static/js/api.js?v=3.1"></script>
   <script src="/static/js/clock.js?v=3.0"></script>
-  <script src="/static/js/dashboard.js?v=3.0"></script>
-  <script src="/static/js/auth.js?v=3.0"></script>
+  <script src="/static/js/dashboard.js?v=3.1"></script>
+  <script src="/static/js/auth.js?v=3.1"></script>
 </body>
 </html>

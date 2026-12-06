@@ -60,6 +60,68 @@
   }
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-base: #f5f5f7;
+  --bg-card: #ffffff;
+  --bg-card-hover: #ffffff;
+  --bg-inset: #f5f5f7;
+  --bg-nav: rgba(245, 245, 247, 0.8);
+  --fill: rgba(120, 120, 128, 0.14);
+  --fill-soft: rgba(120, 120, 128, 0.08);
+  --separator: rgba(60, 60, 67, 0.13);
+  --text-main: #1d1d1f;
+  --text-muted: #6e6e73;
+  --text-faint: #a1a1a6;
+  --accent: #0071e3;
+  --accent-hover: #0077ed;
+  --accent-soft: rgba(0, 113, 227, 0.1);
+  --danger: #ff3b30;
+  --success: #34c759;
+  --warning: #ff9500;
+  --seg-active: #ffffff;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.04);
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+/* Apple Web editorial style (apple.com / iCloud Web aesthetic, zero runtime overhead) */
+:root[data-style="apple-web"] {
+  --bg-base: #000000;
+  --bg-card: #121214;
+  --bg-card-hover: #18181b;
+  --bg-inset: #1d1d20;
+  --bg-nav: rgba(12, 12, 14, 0.78);
+  --accent: #2997ff;
+  --accent-hover: #5ac8fa;
+  --radius-card: 12px;
+  --radius-ctl: 8px;
+  --shadow-card: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-style="apple-web"][data-theme="auto"] {
+    --bg-base: #ffffff;
+    --bg-card: #fbfbfd;
+    --bg-card-hover: #f5f5f7;
+    --bg-inset: #f5f5f7;
+    --bg-nav: rgba(255, 255, 255, 0.84);
+    --accent: #0071e3;
+    --accent-hover: #0077ed;
+    --shadow-card: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  }
+}
+
+:root[data-style="apple-web"][data-theme="light"] {
+  --bg-base: #ffffff;
+  --bg-card: #fbfbfd;
+  --bg-card-hover: #f5f5f7;
+  --bg-inset: #f5f5f7;
+  --bg-nav: rgba(255, 255, 255, 0.84);
+  --accent: #0071e3;
+  --accent-hover: #0077ed;
+  --shadow-card: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -118,12 +180,18 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin: 0 -1.5rem 2rem;
+  margin: 0 -1.5rem 1.5rem;
   padding: 0.9rem 1.5rem;
   background: var(--bg-nav);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-bottom: 0.5px solid var(--separator);
+  transition: transform 0.24s cubic-bezier(0.25, 0.8, 0.25, 1);
+  will-change: transform;
+}
+
+.top-nav.nav-hidden {
+  transform: translateY(-105%);
 }
 
 .brand {
@@ -474,11 +542,15 @@ button {
 
 .admin-switch-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-bottom: 1.1rem;
+  gap: 0.75rem;
+  flex-wrap: nowrap;
+  margin-bottom: 0.9rem;
+}
+
+.admin-switch-panel:has(.admin-switch-grid.hidden) .admin-switch-header {
+  margin-bottom: 0;
 }
 
 .admin-switch-badge {
@@ -541,7 +613,7 @@ button {
 /* Segmented control */
 .state-segmented {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 2px;
   background: var(--fill-soft);
   padding: 2px;
@@ -552,9 +624,9 @@ button {
   border: none;
   background: transparent;
   color: var(--text-main);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 500;
-  padding: 0.3rem 0.2rem;
+  padding: 0.3rem 0.15rem;
   border-radius: 7px;
   cursor: pointer;
   transition: background 0.2s ease, box-shadow 0.2s ease;
@@ -567,6 +639,7 @@ button {
 }
 
 .state-btn.active-state-active { color: var(--success); }
+.state-btn.active-state-standby { color: var(--accent); }
 .state-btn.active-state-offline { color: var(--warning); }
 
 /* ---------- Service groups ---------- */
@@ -1276,7 +1349,17 @@ textarea {
   border-top: 0.5px solid var(--separator);
 }
 
-/* Window editor rows */
+/* Window editor rows & cadence control */
+.cadence-row {
+  flex-wrap: wrap;
+}
+
+.cadence-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 .window-row {
   position: relative;
   display: flex;
@@ -1286,8 +1369,12 @@ textarea {
   padding: 0.7rem 1rem;
 }
 
+.window-head {
+  display: contents;
+}
+
 .window-term {
-  flex: 1 1 140px;
+  flex: 1 1 130px;
   min-width: 0;
   border: none;
   background: transparent;
@@ -1296,11 +1383,32 @@ textarea {
   font-weight: 500;
   outline: none;
   padding: 0.3rem 0;
+  order: 1;
 }
 
 .window-term::placeholder {
   color: var(--text-faint);
   font-weight: 400;
+}
+
+.window-dates {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  order: 2;
+}
+
+.date-field-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.date-field-label {
+  display: none;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  min-width: 2.2rem;
 }
 
 .date-field {
@@ -1332,6 +1440,7 @@ textarea {
   align-items: center;
   gap: 0.75rem;
   margin-left: auto;
+  order: 3;
 }
 
 /* iOS-style switch */
@@ -1549,10 +1658,94 @@ textarea {
 
 @media (max-width: 600px) {
   .app-shell { padding: 0 1rem 2.5rem; }
-  .top-nav { margin: 0 -1rem 1.5rem; padding: 0.75rem 1rem; }
+  .top-nav { margin: 0 -1rem 1rem; padding: 0.65rem 1rem; }
   .reg-row-2 { grid-template-columns: 1fr; }
-  .clock-time { font-size: 2.2rem; }
+  .widget-section { margin-bottom: 1.5rem; }
+  .clock-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+  .clock-card {
+    padding: 0.55rem 0.5rem 0.5rem;
+    border-radius: 13px;
+  }
+  .clock-top {
+    gap: 0.2rem;
+  }
+  .clock-city {
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+  .clock-tz-badge {
+    font-size: 0.64rem;
+    white-space: nowrap;
+  }
+  .clock-time {
+    font-size: 1.06rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    margin: 0.15rem 0 0.08rem;
+  }
+  .clock-bottom {
+    font-size: 0.64rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .admin-switch-panel {
+    padding: 0.9rem 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .admin-switch-title {
+    font-size: 1rem;
+  }
   .cwam-score { font-size: 2.8rem; }
+  .window-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+    padding: 0.8rem 0.9rem;
+  }
+  .window-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    width: 100%;
+  }
+  .window-term {
+    order: 0;
+    flex: 1 1 auto;
+  }
+  .window-row-actions {
+    order: 0;
+    margin-left: 0;
+    flex-shrink: 0;
+  }
+  .window-dates {
+    order: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    width: 100%;
+  }
+  .date-sep {
+    display: none;
+  }
+  .date-field-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .date-field-label {
+    display: inline-block;
+  }
+  .date-field {
+    flex: 1;
+    text-align: center;
+    padding: 0.42rem 0.7rem;
+  }
   .cal-pop { left: 0.5rem; right: 0.5rem; width: auto; }
 }
 

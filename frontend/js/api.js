@@ -91,6 +91,13 @@ const API = {
     });
   },
 
+  adminUpdateUser(userId, payload) {
+    return this.request(`/api/admin/users/${userId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
   adminResetPassword(userId, new_password) {
     return this.request(`/api/admin/users/${userId}/password`, {
       method: "PUT",
@@ -139,6 +146,13 @@ const API = {
     });
   },
 
+  adminUpdateCode(id, payload) {
+    return this.request(`/api/admin/codes/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
   adminDeleteCode(id) {
     return this.request(`/api/admin/codes/${id}`, {
       method: "DELETE",
@@ -166,6 +180,13 @@ const API = {
   adminCreateService(payload) {
     return this.request("/api/admin/services", {
       method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminUpdateService(id, payload) {
+    return this.request(`/api/admin/services/${id}`, {
+      method: "PUT",
       body: JSON.stringify(payload),
     });
   },

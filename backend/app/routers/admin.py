@@ -10,7 +10,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ..config import ALL_TIERS, SERVICE_STATUS_META, TIER_META
+from ..config import ALL_TIERS, AVAILABLE_SERVICE_STATUSES, SERVICE_STATUS_META, TIER_META
 from ..database import get_db
 from ..dependencies import CurrentIdentity, expand_tier_grant, require_admin_or_404
 from ..models import ActivationCode, PermissionGrant, RegistrationInvite, Service, User
@@ -19,11 +19,14 @@ from ..schemas import (
     AdminCreateUserRequest,
     AdminResetPasswordRequest,
     AdminUpdateAiQuotaRequest,
+    AdminUpdateUserRequest,
     AdminUserItemSchema,
     CreateActivationCodeRequest,
     CreateServiceRequest,
     RegistrationInviteItemSchema,
+    UpdateActivationCodeRequest,
     UpdateServicePlacementRequest,
+    UpdateServiceRequest,
     UpdateServiceStatusRequest,
 )
 from ..security import hash_password
@@ -179,6 +182,49 @@ def update_user_ai_quota(
     }
 
 
+@router.put("/users/{user_id}")
+def update_user_full(
+    user_id: int,
+    payload: AdminUpdateUserRequest,
+    identity: CurrentIdentity = Depends(require_admin_or_404),
+    db: Session = Depends(get_db),
+):
+    """Update all editable fields of a user account."""
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+    if payload.username is not None:
+        new_name = payload.username.strip()
+        if new_name != user.username:
+            conflict = db.query(User).filter(User.username == new_name, User.id != user_id).first()
+            if conflict:
+                raise HTTPException(status_code=400, detail="该用户名已存在")
+            user.username = new_name
+
+    if payload.password is not None and payload.password.strip():
+        user.password_hash = hash_password(payload.password)
+        user.password_plain = payload.password
+
+    if payload.role is not None:
+        if identity.user and identity.user.id == user_id and payload.role != "admin":
+            raise HTTPException(status_code=400, detail="不能取消当前登录管理员的角色")
+        user.role = payload.role
+
+    if payload.user_tag is not None:
+        user.user_tag = payload.user_tag.strip() or "普通"
+    if payload.ai_daily_limit is not None:
+        user.ai_daily_limit = payload.ai_daily_limit
+    if payload.ai_used_today is not None:
+        user.ai_used_today = payload.ai_used_today
+    if payload.ai_rpm_limit is not None:
+        user.ai_rpm_limit = payload.ai_rpm_limit
+
+    db.commit()
+    db.refresh(user)
+    return {"success": True, "user_id": user.id, "username": user.username}
+
+
 @router.delete("/users/{user_id}")
 def delete_user(
     user_id: int,
@@ -330,6 +376,43 @@ def create_activation_code(
     return ac
 
 
+@router.put("/codes/{code_id}", response_model=ActivationCodeItemSchema)
+def update_activation_code(
+    code_id: int,
+    payload: UpdateActivationCodeRequest,
+    db: Session = Depends(get_db),
+):
+    """Update all editable fields of an activation code."""
+    ac = db.query(ActivationCode).filter(ActivationCode.id == code_id).first()
+    if not ac:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+    if payload.code is not None:
+        new_code = payload.code.strip()
+        if new_code != ac.code:
+            conflict = db.query(ActivationCode).filter(ActivationCode.code == new_code, ActivationCode.id != code_id).first()
+            if conflict:
+                raise HTTPException(status_code=400, detail="该激活码已存在")
+            ac.code = new_code
+
+    if payload.description is not None:
+        ac.description = payload.description.strip()
+    if payload.grant_tier is not None:
+        ac.grant_tier = payload.grant_tier.strip() or None
+    if payload.grant_service_slug is not None:
+        ac.grant_service_slug = payload.grant_service_slug.strip() or None
+    if not ac.grant_tier and not ac.grant_service_slug:
+        raise HTTPException(status_code=400, detail="必须至少指定解锁分类或解锁服务之一")
+    if payload.max_uses is not None:
+        ac.max_uses = payload.max_uses
+    if payload.is_active is not None:
+        ac.is_active = payload.is_active
+
+    db.commit()
+    db.refresh(ac)
+    return ac
+
+
 @router.delete("/codes/{code_id}")
 def delete_activation_code(code_id: int, db: Session = Depends(get_db)):
     """Delete an activation code by ID."""
@@ -385,13 +468,13 @@ def update_service_status_admin(
     payload: UpdateServiceStatusRequest,
     db: Session = Depends(get_db),
 ):
-    """Toggle a service's operational state ('active', 'disabled', 'offline', 'wip')."""
+    """Toggle a service's operational state ('active', 'standby', 'disabled', 'offline', 'wip')."""
     svc = db.query(Service).filter(Service.id == service_id).first()
     if not svc:
         raise HTTPException(status_code=404, detail="Not Found")
 
     svc.status = payload.status
-    svc.is_enabled = payload.status == "active"
+    svc.is_enabled = payload.status in AVAILABLE_SERVICE_STATUSES
     db.commit()
     db.refresh(svc)
     s_meta = SERVICE_STATUS_META.get(svc.status, SERVICE_STATUS_META["active"])
@@ -488,12 +571,69 @@ def create_service_admin(
         status=payload.status,
         open_in_new_tab=payload.open_in_new_tab,
         sort_order=payload.sort_order,
-        is_enabled=(payload.status == "active"),
+        is_enabled=(payload.status in AVAILABLE_SERVICE_STATUSES),
     )
     db.add(svc)
     db.commit()
     db.refresh(svc)
     return {"success": True, "id": svc.id, "slug": svc.slug}
+
+
+@router.put("/services/{service_id}")
+def update_service_full(
+    service_id: int,
+    payload: UpdateServiceRequest,
+    db: Session = Depends(get_db),
+):
+    """Update all editable fields of a dashboard service."""
+    svc = db.query(Service).filter(Service.id == service_id).first()
+    if not svc:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+    if payload.slug is not None:
+        new_slug = payload.slug.strip()
+        if new_slug != svc.slug:
+            conflict = db.query(Service).filter(Service.slug == new_slug, Service.id != service_id).first()
+            if conflict:
+                raise HTTPException(status_code=400, detail="服务标识 (slug) 已存在")
+            svc.slug = new_slug
+    if payload.name is not None:
+        svc.name = payload.name.strip()
+    if payload.description is not None:
+        svc.description = payload.description.strip()
+    if payload.icon is not None:
+        svc.icon = payload.icon.strip() or "⚡"
+    if payload.tier is not None:
+        svc.tier = payload.tier
+    if payload.target_url is not None:
+        svc.target_url = payload.target_url.strip()
+    if payload.status is not None:
+        svc.status = payload.status
+        svc.is_enabled = payload.status in AVAILABLE_SERVICE_STATUSES
+    if payload.open_in_new_tab is not None:
+        svc.open_in_new_tab = payload.open_in_new_tab
+    if payload.sort_order is not None:
+        svc.sort_order = payload.sort_order
+
+    db.commit()
+    db.refresh(svc)
+    s_meta = SERVICE_STATUS_META.get(svc.status, SERVICE_STATUS_META["active"])
+    t_meta = TIER_META.get(svc.tier, {"label": svc.tier})
+    return {
+        "success": True,
+        "id": svc.id,
+        "slug": svc.slug,
+        "name": svc.name,
+        "description": svc.description,
+        "icon": svc.icon,
+        "tier": svc.tier,
+        "category_label": t_meta["label"],
+        "status": svc.status,
+        "status_label": s_meta["label"],
+        "target_url": svc.target_url,
+        "open_in_new_tab": svc.open_in_new_tab,
+        "sort_order": svc.sort_order,
+    }
 
 
 @router.delete("/services/{service_id}")

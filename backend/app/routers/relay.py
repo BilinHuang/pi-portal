@@ -579,7 +579,7 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
   </style>
 </head>
 <body>
-  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+  <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
 
   <main class="app-shell relay-shell">
     <h1 class="large-title">{service.name}</h1>

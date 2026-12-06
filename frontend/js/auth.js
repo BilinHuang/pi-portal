@@ -2,10 +2,51 @@
  * Authentication, Registration, 1h Invite, Capsule Menu, and Admin Panel Interactions
  */
 let questionsLoaded = false;
+let adminUsersCache = [];
+let adminCodesCache = [];
+let adminServicesCache = [];
+
+function applySavedAppearance() {
+  const style = localStorage.getItem("pi_portal_style") || "ios";
+  const theme = localStorage.getItem("pi_portal_theme") || "auto";
+  document.documentElement.dataset.style = style;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll("[data-style-opt]").forEach((btn) => {
+    btn.classList.toggle("active-state-active", btn.dataset.styleOpt === style);
+  });
+  document.querySelectorAll("[data-theme-opt]").forEach((btn) => {
+    btn.classList.toggle("active-state-active", btn.dataset.themeOpt === theme);
+  });
+}
+
+applySavedAppearance();
 
 document.addEventListener("DOMContentLoaded", () => {
+  applySavedAppearance();
   WorldClock.init();
   Dashboard.refreshAll();
+
+  // Auto-hide top-nav on scroll down, reveal on scroll up
+  const topNav = document.getElementById("top-nav");
+  if (topNav) {
+    let lastY = window.scrollY;
+    window.addEventListener(
+      "scroll",
+      () => {
+        const currentY = window.scrollY;
+        const menuOpen = document.getElementById("user-menu-wrap")?.classList.contains("open");
+        if (menuOpen || currentY <= 24) {
+          topNav.classList.remove("nav-hidden");
+        } else if (currentY > lastY + 8) {
+          topNav.classList.add("nav-hidden");
+        } else if (currentY < lastY - 8) {
+          topNav.classList.remove("nav-hidden");
+        }
+        lastY = currentY;
+      },
+      { passive: true }
+    );
+  }
 
   // Support URL query activation ?code=XXXX
   const params = new URLSearchParams(window.location.search);
@@ -20,10 +61,11 @@ document.addEventListener("DOMContentLoaded", () => {
       .catch((err) => showToast(err.message));
   }
 
-  // Collapse/Expand Admin Switch Grid
+  // Collapse/Expand Admin Switch Grid with localStorage persistence
   document.getElementById("btn-toggle-switch-grid")?.addEventListener("click", (e) => {
     const collapsed = document.getElementById("admin-switch-grid")?.classList.toggle("hidden");
     e.currentTarget.textContent = collapsed ? "展开" : "收起";
+    localStorage.setItem("pi_admin_switch_collapsed", collapsed ? "1" : "0");
   });
 
   // Modal helpers
@@ -57,14 +99,32 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Close dropdown on click outside
   document.addEventListener("click", (e) => {
     if (!menuWrap?.contains(e.target)) {
       closeDropdown();
     }
   });
 
-  // Dropdown item: 输入激活码
+  document.getElementById("menu-item-appearance")?.addEventListener("click", () => {
+    closeDropdown();
+    applySavedAppearance();
+    openModal("modal-appearance");
+  });
+
+  document.querySelectorAll("[data-style-opt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      localStorage.setItem("pi_portal_style", btn.dataset.styleOpt);
+      applySavedAppearance();
+    });
+  });
+
+  document.querySelectorAll("[data-theme-opt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      localStorage.setItem("pi_portal_theme", btn.dataset.themeOpt);
+      applySavedAppearance();
+    });
+  });
+
   document.getElementById("menu-item-activate")?.addEventListener("click", () => {
     closeDropdown();
     document.getElementById("activate-feedback")?.classList.add("hidden");
@@ -72,14 +132,12 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("input-activation-code")?.focus();
   });
 
-  // Dropdown item: 管理中心 (Admin)
   document.getElementById("menu-item-admin")?.addEventListener("click", () => {
     closeDropdown();
     openModal("modal-admin");
     loadAdminData();
   });
 
-  // Dropdown item: 登录
   document.getElementById("menu-item-login")?.addEventListener("click", () => {
     closeDropdown();
     document.getElementById("login-feedback")?.classList.add("hidden");
@@ -87,7 +145,6 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("input-username")?.focus();
   });
 
-  // Dropdown item: 注册 (访客)
   const handleOpenRegister = async () => {
     closeDropdown();
     closeModal("modal-login");
@@ -102,7 +159,6 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("menu-item-register")?.addEventListener("click", handleOpenRegister);
   document.getElementById("link-to-register")?.addEventListener("click", handleOpenRegister);
 
-  // Dropdown item: 退出登录 (已登录)
   document.getElementById("menu-item-logout")?.addEventListener("click", async () => {
     closeDropdown();
     await API.logout();
@@ -111,8 +167,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ==================== Registration Questions & Form ====================
-
-  // Dropdown selection reveals input box
   document.getElementById("reg-q1-select")?.addEventListener("change", (e) => {
     const wrap = document.getElementById("reg-q1-answer-wrap");
     const input = document.getElementById("reg-q1-answer");
@@ -135,7 +189,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Toggle bottom 1-hour invite code input
   document.getElementById("btn-toggle-reg-invite")?.addEventListener("click", () => {
     const wrap = document.getElementById("reg-invite-input-wrap");
     wrap?.classList.toggle("hidden");
@@ -144,7 +197,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Submit Registration
   document.getElementById("form-register")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const feedback = document.getElementById("register-feedback");
@@ -180,7 +232,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Admin Generate 1-Hour Invite Code
   document.getElementById("btn-generate-invite")?.addEventListener("click", async () => {
     const tag = document.getElementById("invite-tag-select")?.value || "验证码";
     const tierMap = {
@@ -203,7 +254,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Submit Activation Code
   document.getElementById("form-activate")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = document.getElementById("input-activation-code");
@@ -231,7 +281,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Submit Login
   document.getElementById("form-login")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const username = document.getElementById("input-username").value.trim();
@@ -239,7 +288,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const feedback = document.getElementById("login-feedback");
 
     try {
-      const res = await API.login(username, password);
+      await API.login(username, password);
       closeModal("modal-login");
       document.getElementById("form-login").reset();
       showToast(`登录成功`);
@@ -251,7 +300,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Admin Tabs switching
   document.querySelectorAll(".admin-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       document.querySelectorAll(".admin-tab").forEach((t) => t.classList.remove("active"));
@@ -261,7 +309,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Admin Create User
   document.getElementById("form-create-user")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -291,7 +338,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Admin Create Activation Code
   document.getElementById("form-create-code")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -311,7 +357,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Admin Create Service
   document.getElementById("form-create-service")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -329,6 +374,80 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       document.getElementById("form-create-service").reset();
       showToast("服务已添加");
+      await loadAdminData();
+      await Dashboard.refreshAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  // Full-field Edit User submit
+  document.getElementById("form-edit-user")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const userId = parseInt(document.getElementById("edit-user-id").value, 10);
+    const payload = {
+      username: document.getElementById("edit-user-name").value.trim(),
+      user_tag: document.getElementById("edit-user-tag").value.trim() || "普通",
+      role: document.getElementById("edit-user-role").value,
+      ai_daily_limit: parseInt(document.getElementById("edit-user-ai-daily").value, 10),
+      ai_rpm_limit: parseInt(document.getElementById("edit-user-ai-rpm").value, 10),
+      ai_used_today: parseInt(document.getElementById("edit-user-ai-used").value, 10),
+    };
+    const newPwd = document.getElementById("edit-user-pwd").value;
+    if (newPwd && newPwd.trim()) {
+      payload.password = newPwd.trim();
+    }
+    try {
+      await API.adminUpdateUser(userId, payload);
+      closeModal("modal-edit-user");
+      showToast("用户设置已更新");
+      await loadAdminData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  // Full-field Edit Code submit
+  document.getElementById("form-edit-code")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const codeId = parseInt(document.getElementById("edit-code-id").value, 10);
+    const payload = {
+      code: document.getElementById("edit-code-str").value.trim(),
+      grant_tier: document.getElementById("edit-code-tier").value.trim(),
+      grant_service_slug: document.getElementById("edit-code-slug").value.trim(),
+      max_uses: parseInt(document.getElementById("edit-code-max").value, 10),
+      is_active: document.getElementById("edit-code-active").value === "1",
+      description: document.getElementById("edit-code-desc").value.trim(),
+    };
+    try {
+      await API.adminUpdateCode(codeId, payload);
+      closeModal("modal-edit-code");
+      showToast("激活码已更新");
+      await loadAdminData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  // Full-field Edit Service submit
+  document.getElementById("form-edit-service")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const svcId = parseInt(document.getElementById("edit-svc-id").value, 10);
+    const payload = {
+      name: document.getElementById("edit-svc-name").value.trim(),
+      icon: document.getElementById("edit-svc-icon").value.trim() || "⚡",
+      slug: document.getElementById("edit-svc-slug").value.trim(),
+      tier: document.getElementById("edit-svc-tier").value,
+      status: document.getElementById("edit-svc-status").value,
+      sort_order: parseInt(document.getElementById("edit-svc-order").value, 10) || 0,
+      target_url: document.getElementById("edit-svc-url").value.trim(),
+      description: document.getElementById("edit-svc-desc").value.trim(),
+      open_in_new_tab: document.getElementById("edit-svc-newtab").checked,
+    };
+    try {
+      await API.adminUpdateService(svcId, payload);
+      closeModal("modal-edit-service");
+      showToast("服务设置已更新");
       await loadAdminData();
       await Dashboard.refreshAll();
     } catch (err) {
@@ -381,6 +500,9 @@ async function loadAdminData() {
       API.adminListCodes(),
       API.adminListServices(),
     ]);
+    adminUsersCache = users;
+    adminCodesCache = codes;
+    adminServicesCache = services;
 
     // 0. Render 1-Hour Registration Invites Strip
     const invList = document.getElementById("admin-invites-list");
@@ -438,14 +560,13 @@ async function loadAdminData() {
                 <div class="row-actions">
                   <code id="pwd-mask-${u.id}" data-plain="${Dashboard.escapeHtml(pwdVal)}" data-shown="0">••••••</code>
                   <button class="btn-action" onclick="toggleShowPwd(${u.id})">显示</button>
-                  <button class="btn-action" onclick="resetUserPassword(${u.id}, '${Dashboard.escapeHtml(u.username)}')">改密</button>
                 </div>
               </td>
               <td><code>${quotaText}</code></td>
               <td><code>${u.ai_rpm_limit} /分</code></td>
               <td>
                 <div class="row-actions">
-                  <button class="btn-action" onclick="editUserAiQuota(${u.id}, ${u.ai_daily_limit}, ${u.ai_rpm_limit}, '${Dashboard.escapeHtml(u.user_tag)}')">设置</button>
+                  <button class="btn-action" onclick="openEditUserModal(${u.id})">设置</button>
                   ${
                     u.role !== "admin"
                       ? `<button class="btn-danger-sm" onclick="removeUser(${u.id}, '${Dashboard.escapeHtml(u.username)}')">删除</button>`
@@ -472,7 +593,10 @@ async function loadAdminData() {
           <td>${c.used_count} / ${c.max_uses === -1 ? "无限" : c.max_uses}</td>
           <td>${Dashboard.escapeHtml(c.description || "")}</td>
           <td>
-            <button class="btn-danger-sm" onclick="removeCode(${c.id})">删除</button>
+            <div class="row-actions">
+              <button class="btn-action" onclick="openEditCodeModal(${c.id})">设置</button>
+              <button class="btn-danger-sm" onclick="removeCode(${c.id})">删除</button>
+            </div>
           </td>
         </tr>
       `
@@ -480,7 +604,7 @@ async function loadAdminData() {
         .join("");
     }
 
-    // 3. Services Table (with editable Tier & Position Order)
+    // 3. Services Table (with full-field edit modal + quick inline controls)
     const svcBody = document.getElementById("admin-services-tbody");
     if (svcBody) {
       svcBody.innerHTML = services
@@ -521,6 +645,7 @@ async function loadAdminData() {
               class="cell-select"
             >
               <option value="active" ${s.status === "active" ? "selected" : ""}>运行中</option>
+              <option value="standby" ${s.status === "standby" ? "selected" : ""}>待机</option>
               <option value="disabled" ${s.status === "disabled" ? "selected" : ""}>已关闭</option>
               <option value="offline" ${s.status === "offline" ? "selected" : ""}>暂不可用</option>
               <option value="wip" ${s.status === "wip" ? "selected" : ""}>待开发</option>
@@ -528,7 +653,10 @@ async function loadAdminData() {
           </td>
           <td><code>${Dashboard.escapeHtml(s.target_url)}</code></td>
           <td>
-            <button class="btn-danger-sm" onclick="removeService(${s.id})">删除</button>
+            <div class="row-actions">
+              <button class="btn-action" onclick="openEditServiceModal(${s.id})">设置</button>
+              <button class="btn-danger-sm" onclick="removeService(${s.id})">删除</button>
+            </div>
           </td>
         </tr>
       `
@@ -539,6 +667,49 @@ async function loadAdminData() {
     showToast(err.message);
   }
 }
+
+window.openEditUserModal = function (userId) {
+  const u = adminUsersCache.find((item) => item.id === userId);
+  if (!u) return;
+  document.getElementById("edit-user-id").value = String(u.id);
+  document.getElementById("edit-user-name").value = u.username || "";
+  document.getElementById("edit-user-pwd").value = "";
+  document.getElementById("edit-user-tag").value = u.user_tag || "普通";
+  document.getElementById("edit-user-role").value = u.role || "user";
+  document.getElementById("edit-user-ai-daily").value = String(u.ai_daily_limit);
+  document.getElementById("edit-user-ai-rpm").value = String(u.ai_rpm_limit);
+  document.getElementById("edit-user-ai-used").value = String(u.ai_used_today);
+  document.getElementById("modal-edit-user")?.classList.remove("hidden");
+};
+
+window.openEditCodeModal = function (codeId) {
+  const c = adminCodesCache.find((item) => item.id === codeId);
+  if (!c) return;
+  document.getElementById("edit-code-id").value = String(c.id);
+  document.getElementById("edit-code-str").value = c.code || "";
+  document.getElementById("edit-code-tier").value = c.grant_tier || "";
+  document.getElementById("edit-code-slug").value = c.grant_service_slug || "";
+  document.getElementById("edit-code-max").value = String(c.max_uses);
+  document.getElementById("edit-code-active").value = c.is_active ? "1" : "0";
+  document.getElementById("edit-code-desc").value = c.description || "";
+  document.getElementById("modal-edit-code")?.classList.remove("hidden");
+};
+
+window.openEditServiceModal = function (serviceId) {
+  const s = adminServicesCache.find((item) => item.id === serviceId);
+  if (!s) return;
+  document.getElementById("edit-svc-id").value = String(s.id);
+  document.getElementById("edit-svc-name").value = s.name || "";
+  document.getElementById("edit-svc-icon").value = s.icon || "⚡";
+  document.getElementById("edit-svc-slug").value = s.slug || "";
+  document.getElementById("edit-svc-tier").value = s.tier || "6+";
+  document.getElementById("edit-svc-status").value = s.status || "active";
+  document.getElementById("edit-svc-order").value = String(s.sort_order ?? 1);
+  document.getElementById("edit-svc-url").value = s.target_url || "";
+  document.getElementById("edit-svc-desc").value = s.description || "";
+  document.getElementById("edit-svc-newtab").checked = Boolean(s.open_in_new_tab);
+  document.getElementById("modal-edit-service")?.classList.remove("hidden");
+};
 
 window.toggleShowPwd = function (userId) {
   const el = document.getElementById(`pwd-mask-${userId}`);
@@ -563,47 +734,6 @@ window.copyText = function (txt) {
 window.removeInvite = async function (inviteId) {
   await API.adminDeleteInvite(inviteId);
   await loadAdminData();
-};
-
-window.resetUserPassword = async function (userId, username) {
-  const newPwd = prompt(`设置用户 [${username}] 的新密码:`);
-  if (!newPwd || !newPwd.trim()) return;
-
-  try {
-    const res = await API.adminResetPassword(userId, newPwd.trim());
-    showToast(res.message || "密码已更新");
-    await loadAdminData();
-  } catch (err) {
-    showToast(err.message);
-  }
-};
-
-window.editUserAiQuota = async function (userId, currentDaily, currentRpm, currentTag) {
-  const tagStr = prompt(`设置分类 (初中/高中/大学/家人/普通):`, currentTag || "普通");
-  if (tagStr === null) return;
-  const dailyStr = prompt(`每日 AI 配额 (-1 为无限):`, String(currentDaily));
-  if (dailyStr === null) return;
-  const rpmStr = prompt(`每分钟频次 (RPM):`, String(currentRpm));
-  if (rpmStr === null) return;
-
-  const daily = parseInt(dailyStr, 10);
-  const rpm = parseInt(rpmStr, 10);
-  if (isNaN(daily) || isNaN(rpm)) {
-    alert("请输入数字");
-    return;
-  }
-
-  try {
-    await API.adminUpdateAiQuota(userId, {
-      user_tag: tagStr.trim() || "普通",
-      ai_daily_limit: daily,
-      ai_rpm_limit: rpm,
-    });
-    showToast("已更新设置");
-    await loadAdminData();
-  } catch (err) {
-    showToast(err.message);
-  }
 };
 
 window.removeUser = async function (userId, username) {

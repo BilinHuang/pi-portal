@@ -1292,7 +1292,7 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
   </style>
 </head>
 <body>
-  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+  <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
 
   <main class="app-shell studio-shell">
     <h1 class="large-title">{service.name}</h1>

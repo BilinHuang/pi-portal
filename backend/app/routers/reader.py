@@ -424,7 +424,7 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
 </head>
 <body>
   <nav class="page-nav reader-nav">
-    <a class="back-link" href="/">Portal</a>
+    <a class="back-link" href="/">返回</a>
     <button type="button" class="btn btn-plain hidden" id="btn-back-to-index" onclick="showIndexView()">目录</button>
   </nav>
 
