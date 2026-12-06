@@ -40,14 +40,14 @@ def seed():
                     User(
                         username=username,
                         password_hash=hash_password(pwd),
-                        password_plain=pwd,
+                        password_plain="",
                         role=role,
                         user_tag=tag,
                     )
                 )
             else:
-                if not getattr(existing_user, "password_plain", None):
-                    existing_user.password_plain = pwd
+                if getattr(existing_user, "password_plain", ""):
+                    existing_user.password_plain = ""
                 if getattr(existing_user, "user_tag", "普通") in (None, "", "普通"):
                     existing_user.user_tag = tag
 

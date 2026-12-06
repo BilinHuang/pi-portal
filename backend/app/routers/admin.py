@@ -10,6 +10,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from ..apps.registry import APP_REGISTRY_BY_SLUG
 from ..config import ALL_TIERS, AVAILABLE_SERVICE_STATUSES, SERVICE_STATUS_META, TIER_META
 from ..database import get_db
 from ..dependencies import CurrentIdentity, expand_tier_grant, require_admin_or_404
@@ -36,6 +37,16 @@ router = APIRouter(
     tags=["admin"],
     dependencies=[Depends(require_admin_or_404)],
 )
+
+CORE_BUILTIN_SLUGS = {
+    "pi-status-note",
+    "speedtest-node",
+    "gemini-relay",
+    "cwam",
+    "story-studio",
+    "novel-reader",
+}
+BUILTIN_SERVICE_SLUGS = set(APP_REGISTRY_BY_SLUG.keys()) | CORE_BUILTIN_SLUGS
 
 
 # ==================== User, Password & AI Quota Management ====================
@@ -66,7 +77,6 @@ def list_users(db: Session = Depends(get_db)):
             AdminUserItemSchema(
                 id=u.id,
                 username=u.username,
-                password_plain=getattr(u, "password_plain", "") or "",
                 role=u.role,
                 user_tag=getattr(u, "user_tag", "普通") or "普通",
                 created_at=u.created_at,
@@ -96,7 +106,7 @@ def create_user(
     new_user = User(
         username=username_clean,
         password_hash=hash_password(payload.password),
-        password_plain=payload.password,
+        password_plain="",
         role=payload.role,
         user_tag=tag_clean,
         ai_daily_limit=payload.ai_daily_limit,
@@ -128,7 +138,6 @@ def create_user(
     return AdminUserItemSchema(
         id=new_user.id,
         username=new_user.username,
-        password_plain=new_user.password_plain,
         role=new_user.role,
         user_tag=new_user.user_tag,
         created_at=new_user.created_at,
@@ -146,13 +155,13 @@ def reset_user_password(
     payload: AdminResetPasswordRequest,
     db: Session = Depends(get_db),
 ):
-    """Admin resets any user's password directly and updates password_plain."""
+    """Admin resets any user's password directly (hash only, never stores plaintext)."""
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Not Found")
 
     user.password_hash = hash_password(payload.new_password)
-    user.password_plain = payload.new_password
+    user.password_plain = ""
     db.commit()
     return {"success": True, "message": f"用户 [{user.username}] 的密码已更新"}
 
@@ -204,7 +213,7 @@ def update_user_full(
 
     if payload.password is not None and payload.password.strip():
         user.password_hash = hash_password(payload.password)
-        user.password_plain = payload.password
+        user.password_plain = ""
 
     if payload.role is not None:
         if identity.user and identity.user.id == user_id and payload.role != "admin":
@@ -457,6 +466,7 @@ def list_all_services_admin(db: Session = Depends(get_db)):
                 "target_url": s.target_url,
                 "open_in_new_tab": s.open_in_new_tab,
                 "sort_order": s.sort_order,
+                "is_builtin": s.slug in BUILTIN_SERVICE_SLUGS,
             }
         )
     return result
@@ -593,10 +603,21 @@ def update_service_full(
     if payload.slug is not None:
         new_slug = payload.slug.strip()
         if new_slug != svc.slug:
+            if svc.slug in BUILTIN_SERVICE_SLUGS:
+                raise HTTPException(status_code=400, detail="内置服务的 slug 已锁定，不可修改（可自由修改展示名称）")
+            if new_slug in BUILTIN_SERVICE_SLUGS:
+                raise HTTPException(status_code=400, detail="不能使用内置服务保留标识 (slug)")
             conflict = db.query(Service).filter(Service.slug == new_slug, Service.id != service_id).first()
             if conflict:
                 raise HTTPException(status_code=400, detail="服务标识 (slug) 已存在")
+            old_slug = svc.slug
             svc.slug = new_slug
+            db.query(PermissionGrant).filter(
+                PermissionGrant.unlocked_service_slug == old_slug
+            ).update({PermissionGrant.unlocked_service_slug: new_slug})
+            db.query(ActivationCode).filter(
+                ActivationCode.grant_service_slug == old_slug
+            ).update({ActivationCode.grant_service_slug: new_slug})
     if payload.name is not None:
         svc.name = payload.name.strip()
     if payload.description is not None:

@@ -165,7 +165,7 @@ def register_account(
     new_user = User(
         username=username_clean,
         password_hash=hash_password(payload.password),
-        password_plain=payload.password,
+        password_plain="",
         role="user",
         user_tag=user_tag,
         ai_daily_limit=50,
@@ -276,11 +276,6 @@ def login(
     user = db.query(User).filter(User.username == payload.username.strip()).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="用户名或密码错误")
-
-    # Sync password_plain if empty so admin table can display it
-    if not getattr(user, "password_plain", None):
-        user.password_plain = payload.password
-        db.commit()
 
     if identity.guest_token:
         guest_grants = (

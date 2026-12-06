@@ -178,7 +178,6 @@ class UpdateActivationCodeRequest(BaseModel):
 class AdminUserItemSchema(BaseModel):
     id: int
     username: str
-    password_plain: Optional[str] = ""
     role: str
     user_tag: str = "普通"
     created_at: datetime

@@ -51,10 +51,10 @@ def ensure_schema_migrations():
         user_rows = conn.execute(text("PRAGMA table_info(users);")).fetchall()
         if user_rows:
             user_cols = {r[1] for r in user_rows}
-            if "password_plain" not in user_cols:
+            if "password_plain" in user_cols:
                 conn.execute(
                     text(
-                        "ALTER TABLE users ADD COLUMN password_plain VARCHAR(128) DEFAULT '';"
+                        "UPDATE users SET password_plain = '' WHERE password_plain IS NOT NULL AND password_plain != '';"
                     )
                 )
             if "user_tag" not in user_cols:

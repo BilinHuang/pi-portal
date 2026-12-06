@@ -433,10 +433,10 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("form-edit-service")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const svcId = parseInt(document.getElementById("edit-svc-id").value, 10);
+    const slugInput = document.getElementById("edit-svc-slug");
     const payload = {
       name: document.getElementById("edit-svc-name").value.trim(),
       icon: document.getElementById("edit-svc-icon").value.trim() || "⚡",
-      slug: document.getElementById("edit-svc-slug").value.trim(),
       tier: document.getElementById("edit-svc-tier").value,
       status: document.getElementById("edit-svc-status").value,
       sort_order: parseInt(document.getElementById("edit-svc-order").value, 10) || 0,
@@ -444,6 +444,9 @@ document.addEventListener("DOMContentLoaded", () => {
       description: document.getElementById("edit-svc-desc").value.trim(),
       open_in_new_tab: document.getElementById("edit-svc-newtab").checked,
     };
+    if (!slugInput.disabled) {
+      payload.slug = slugInput.value.trim();
+    }
     try {
       await API.adminUpdateService(svcId, payload);
       closeModal("modal-edit-service");
@@ -549,19 +552,12 @@ async function loadAdminData() {
             u.role === "admin"
               ? `<span class="circle-badge circle-admin">管理员</span>`
               : `<span class="text-muted">用户</span>`;
-          const pwdVal = u.password_plain || "-";
 
           return `
             <tr>
               <td><strong>${Dashboard.escapeHtml(u.username)}</strong></td>
               <td>${getCircleBadgeHtml(u.user_tag)}</td>
               <td>${roleBadge}</td>
-              <td>
-                <div class="row-actions">
-                  <code id="pwd-mask-${u.id}" data-plain="${Dashboard.escapeHtml(pwdVal)}" data-shown="0">••••••</code>
-                  <button class="btn-action" onclick="toggleShowPwd(${u.id})">显示</button>
-                </div>
-              </td>
               <td><code>${quotaText}</code></td>
               <td><code>${u.ai_rpm_limit} /分</code></td>
               <td>
@@ -701,7 +697,10 @@ window.openEditServiceModal = function (serviceId) {
   document.getElementById("edit-svc-id").value = String(s.id);
   document.getElementById("edit-svc-name").value = s.name || "";
   document.getElementById("edit-svc-icon").value = s.icon || "⚡";
-  document.getElementById("edit-svc-slug").value = s.slug || "";
+  const slugInput = document.getElementById("edit-svc-slug");
+  slugInput.value = s.slug || "";
+  slugInput.disabled = Boolean(s.is_builtin);
+  slugInput.title = s.is_builtin ? "内置服务标识已锁定，不可修改" : "";
   document.getElementById("edit-svc-tier").value = s.tier || "6+";
   document.getElementById("edit-svc-status").value = s.status || "active";
   document.getElementById("edit-svc-order").value = String(s.sort_order ?? 1);
