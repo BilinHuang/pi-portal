@@ -447,6 +447,16 @@ def _create_and_dispatch_job(
             "created_at": now,
             "updated_at": now,
         }
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO transcode_jobs
+                (id, source_path, filename, transfer_mode, preset, preset_label, command, note, status, output_path, error, created_at, updated_at)
+                VALUES (:id, :source_path, :filename, :transfer_mode, :preset, :preset_label, :command, :note, :status, :output_path, :error, :created_at, :updated_at)
+                """,
+                job,
+            )
+
         worker_payload: Dict[str, Any] = {
             "id": job_id,
             "preset": preset,
@@ -459,18 +469,14 @@ def _create_and_dispatch_job(
             worker_payload["source_path"] = clean_src
 
         if _post_worker(cfg["worker_url"], "/jobs", worker_payload):
-            job["status"] = "running"
+            with conn:
+                conn.execute(
+                    "UPDATE transcode_jobs SET status = 'running', updated_at = ? WHERE id = ? AND status = 'queued'",
+                    (datetime.now(timezone.utc).isoformat(), job_id),
+                )
 
-        with conn:
-            conn.execute(
-                """
-                INSERT INTO transcode_jobs
-                (id, source_path, filename, transfer_mode, preset, preset_label, command, note, status, output_path, error, created_at, updated_at)
-                VALUES (:id, :source_path, :filename, :transfer_mode, :preset, :preset_label, :command, :note, :status, :output_path, :error, :created_at, :updated_at)
-                """,
-                job,
-            )
-        return job
+        row = conn.execute("SELECT * FROM transcode_jobs WHERE id = ?", (job_id,)).fetchone()
+        return _row_to_job(row) if row else job
     finally:
         conn.close()
 
