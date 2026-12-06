@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>__SERVICE_NAME__ — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <script src="/static/js/appearance.js?v=1"></script>
   <style>
     .tc-shell { max-width: 920px; padding-top: 1.5rem; }
     .cfg-row { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 0.75rem; align-items: end; }
@@ -168,6 +169,7 @@
       cancelled: { label: "已取消", cls: "status-tag-disabled" },
     };
 
+    let jobsCache = [];
     function esc(s) {
       return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
@@ -215,11 +217,12 @@
 
       const list = document.getElementById("job-list");
       const jobs = data.jobs || [];
+      jobsCache = jobs;
       if (!jobs.length) {
         list.innerHTML = '<div class="list-row list-empty">暂无转码任务</div>';
         return;
       }
-      list.innerHTML = jobs.map((j) => {
+      list.innerHTML = jobs.map((j, idx) => {
         const sm = STATUS_MAP[j.status] || STATUS_MAP.queued;
         return `
           <div class="job-row">
@@ -230,7 +233,7 @@
               </div>
               <div class="row-actions">
                 <span class="status-tag ${sm.cls}">${sm.label}</span>
-                <button type="button" class="btn-action" onclick="copyCmd('${esc(j.command).replace(/'/g, "\\'")}')">复制命令</button>
+                <button type="button" class="btn-action" onclick="copyJobCmd(${idx})">复制命令</button>
                 ${j.status !== "done" ? `<button type="button" class="btn-action" onclick="markJob('${j.id}', 'done')">标记完成</button>` : ""}
                 <button type="button" class="btn-action destructive" onclick="delJob('${j.id}')">删除</button>
               </div>
@@ -299,7 +302,7 @@
       }
     });
 
-    function copyCmd(cmd) { navigator.clipboard.writeText(cmd).then(() => toast("已复制 FFmpeg 命令")); }
+    function copyJobCmd(idx) { const j = jobsCache[idx]; if (j) navigator.clipboard.writeText(j.command || "").then(() => toast("已复制 FFmpeg 命令")); }
     async function markJob(id, status) {
       await fetch(`/api/transcode/jobs/${id}`, {
         method: "PATCH",

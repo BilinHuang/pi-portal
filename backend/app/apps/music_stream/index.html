@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>__SERVICE_NAME__ — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <script src="/static/js/appearance.js?v=1"></script>
   <style>
     .music-shell { max-width: 920px; padding-top: 1.5rem; padding-bottom: 7.5rem; }
     .music-toolbar {
@@ -130,11 +131,16 @@
       tracks = data.tracks || [];
 
       const pills = ["all", ...(data.playlists || [])];
-      document.getElementById("playlist-pills").innerHTML = pills.map((pl) => `
-        <button type="button" class="pill-tab ${pl === currentPlaylist ? "active" : ""}" onclick="selectPlaylist('${esc(pl)}')">
-          ${pl === "all" ? "全部" : esc(pl)}
-        </button>
-      `).join("");
+      const pillRow = document.getElementById("playlist-pills");
+      pillRow.replaceChildren();
+      for (const pl of pills) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `pill-tab${pl === currentPlaylist ? " active" : ""}`;
+        btn.textContent = pl === "all" ? "全部" : pl;
+        btn.addEventListener("click", () => selectPlaylist(pl));
+        pillRow.appendChild(btn);
+      }
 
       const listEl = document.getElementById("track-list");
       if (!tracks.length) {
