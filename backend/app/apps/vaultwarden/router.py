@@ -1,9 +1,11 @@
 """Vaultwarden (15+) — wrapper console, health probe, hardening checklist & backup trigger."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import subprocess
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +24,7 @@ router = APIRouter(prefix="/api/vault", tags=["vaultwarden"])
 
 APP_DATA_DIR = DATA_DIR / "vaultwarden"
 STATE_FILE = APP_DATA_DIR / "state.json"
+_TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
 
 DEFAULT_STATE: Dict[str, Any] = {
     "config": {
@@ -40,6 +43,29 @@ DEFAULT_STATE: Dict[str, Any] = {
 
 def _require_access(identity: CurrentIdentity, db: Session) -> None:
     ensure_service_access("vaultwarden", identity, db)
+
+
+def _validate_local_http_url(raw_url: str) -> str:
+    cleaned = raw_url.strip().rstrip("/")
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(status_code=400, detail="仅支持 http 或 https 服务地址")
+    if parsed.username or parsed.password:
+        raise HTTPException(status_code=400, detail="服务地址不允许包含凭据")
+    host = parsed.hostname.lower()
+    if host in ("localhost", "127.0.0.1", "::1") or host.endswith(".local"):
+        return cleaned
+    try:
+        ip = ipaddress.ip_address(host)
+        if not (ip.is_unspecified or ip.is_link_local or ip.is_multicast):
+            if ip.is_loopback or ip.is_private or (ip.version == 4 and ip in _TAILSCALE_NET):
+                return cleaned
+    except ValueError:
+        pass
+    raise HTTPException(
+        status_code=400,
+        detail="Vaultwarden 本地地址仅允许本机、局域网私有 IP、Tailscale 或 .local 主机",
+    )
 
 
 def _load_state() -> Dict[str, Any]:
@@ -61,7 +87,8 @@ def _save_state(state: Dict[str, Any]) -> None:
 
 def _probe_vaultwarden(url: str) -> Dict[str, Any]:
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"{url.rstrip('/')}/alive", method="GET"), timeout=2) as resp:
+        safe_url = _validate_local_http_url(url)
+        with urllib.request.urlopen(urllib.request.Request(f"{safe_url}/alive", method="GET"), timeout=2) as resp:
             return {"online": 200 <= resp.status < 300, "status_code": resp.status, "error": None}
     except Exception as exc:
         return {"online": False, "status_code": None, "error": str(exc)}
@@ -105,7 +132,7 @@ def update_vault_config(
     if not identity.is_admin:
         raise HTTPException(status_code=404, detail="Not Found")
     state = _load_state()
-    state["config"]["local_url"] = body.local_url.strip().rstrip("/")
+    state["config"]["local_url"] = _validate_local_http_url(body.local_url)
     state["config"]["public_url"] = body.public_url.strip().rstrip("/")
     _save_state(state)
     return {"config": state["config"], "health": _probe_vaultwarden(state["config"]["local_url"])}

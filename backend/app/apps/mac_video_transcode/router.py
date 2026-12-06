@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import os
 import sqlite3
@@ -240,9 +241,33 @@ def _worker_headers() -> Dict[str, str]:
     return headers
 
 
-def _probe_worker(worker_url: str) -> Dict[str, Any]:
-    url = f"{worker_url.rstrip('/')}/health"
+_TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _validate_worker_url(raw_url: str) -> str:
+    cleaned = raw_url.strip().rstrip("/")
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(status_code=400, detail="Worker 地址仅支持 http 或 https 协议")
+    if parsed.username or parsed.password:
+        raise HTTPException(status_code=400, detail="Worker 地址不允许包含凭据")
+    host = parsed.hostname.lower()
+    if host in ("localhost", "127.0.0.1", "::1") or host.endswith(".local"):
+        return cleaned
     try:
+        ip = ipaddress.ip_address(host)
+        if not (ip.is_unspecified or ip.is_link_local or ip.is_multicast):
+            if ip.is_loopback or ip.is_private or (ip.version == 4 and ip in _TAILSCALE_NET):
+                return cleaned
+    except ValueError:
+        pass
+    raise HTTPException(status_code=400, detail="Worker 地址仅允许本机、局域网私有 IP、Tailscale 或 .local 主机")
+
+
+def _probe_worker(worker_url: str) -> Dict[str, Any]:
+    try:
+        safe_url = _validate_worker_url(worker_url)
+        url = f"{safe_url}/health"
         req = urllib.request.Request(url, headers=_worker_headers(), method="GET")
         with urllib.request.urlopen(req, timeout=2) as resp:
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
@@ -260,8 +285,9 @@ def _build_ffmpeg_preview(source_path: str, preset_id: str) -> str:
 
 def _post_worker(worker_url: str, path: str, payload: Dict[str, Any]) -> bool:
     try:
+        safe_url = _validate_worker_url(worker_url)
         req = urllib.request.Request(
-            f"{worker_url.rstrip('/')}{path}",
+            f"{safe_url}{path}",
             data=json.dumps(payload).encode("utf-8"),
             headers=_worker_headers(),
             method="POST",
@@ -355,7 +381,7 @@ def update_worker_config(
     conn = _get_conn()
     try:
         cfg = _get_meta(conn, "config", DEFAULT_CONFIG)
-        cfg["worker_url"] = body.worker_url.strip().rstrip("/")
+        cfg["worker_url"] = _validate_worker_url(body.worker_url)
         cfg["notify_on_done"] = body.notify_on_done
         if body.photo_source_dir is not None:
             cfg["photo_source_dir"] = body.photo_source_dir.strip()
