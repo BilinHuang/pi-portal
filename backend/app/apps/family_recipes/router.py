@@ -1,9 +1,11 @@
-"""Family Recipes & Meal-Prep Calculator (9+) — cookware/time filters, raw-weight scaling, merged grocery list."""
+"""Family Recipes & Meal-Prep Calculator (9+) — SQLite WAL transactional storage, cookware/time filters & merged grocery list."""
 from __future__ import annotations
 
 import json
+import sqlite3
 import uuid
 from collections import defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -13,13 +15,14 @@ from sqlalchemy.orm import Session
 
 from ...config import DATA_DIR
 from ...database import get_db
-from ...dependencies import CurrentIdentity, can_launch_service, get_current_identity
+from ...dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 from ...models import Service
 
 router = APIRouter(prefix="/api/recipes", tags=["family-recipes"])
 
 APP_DATA_DIR = DATA_DIR / "family_recipes"
-STORE_FILE = APP_DATA_DIR / "store.json"
+LEGACY_STORE_FILE = APP_DATA_DIR / "store.json"
+RECIPES_DB = APP_DATA_DIR / "recipes.db"
 
 DEFAULT_STORE: Dict[str, Any] = {
     "recipes": [
@@ -80,50 +83,149 @@ DEFAULT_STORE: Dict[str, Any] = {
 
 
 def _require_access(identity: CurrentIdentity, db: Session) -> None:
-    svc = db.query(Service).filter(Service.slug == "family-recipes").first()
-    if svc and not can_launch_service(identity, svc):
-        raise HTTPException(status_code=404, detail="Not Found")
+    ensure_service_access("family-recipes", identity, db)
 
 
-def _normalize_store(data: Dict[str, Any]) -> Dict[str, Any]:
-    for r in data.get("recipes", []):
-        r.setdefault("cookware", r.get("category", "平底锅"))
-        r.setdefault("base_servings", 1)
-        r.setdefault("calories_per_serving", 0)
-        r.setdefault("protein_per_serving", 0)
-        norm_ings = []
-        for ing in r.get("ingredients", []):
-            if isinstance(ing, dict):
+def _normalize_ingredients(raw_ings: Any) -> List[Dict[str, Any]]:
+    norm_ings = []
+    for ing in raw_ings or []:
+        if isinstance(ing, dict):
+            name = str(ing.get("name", "")).strip()
+            if name:
                 norm_ings.append({
-                    "name": str(ing.get("name", "")).strip(),
+                    "name": name,
                     "amount": float(ing.get("amount") or 0),
                     "unit": str(ing.get("unit", "g")).strip() or "g",
                 })
-            elif isinstance(ing, str) and ing.strip():
-                norm_ings.append({"name": ing.strip(), "amount": 1, "unit": "份"})
-        r["ingredients"] = [x for x in norm_ings if x["name"]]
-    for s in data.get("shopping", []):
-        s.setdefault("amount", 0)
-        s.setdefault("unit", "")
-    return data
+        elif isinstance(ing, str) and ing.strip():
+            norm_ings.append({"name": ing.strip(), "amount": 1.0, "unit": "份"})
+    return norm_ings
 
 
-def _load_store() -> Dict[str, Any]:
+def _get_conn() -> sqlite3.Connection:
     APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    if STORE_FILE.exists():
+    conn = sqlite3.connect(str(RECIPES_DB), timeout=15)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS recipes (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            cookware TEXT NOT NULL DEFAULT '平底锅',
+            prep_minutes INTEGER NOT NULL DEFAULT 20,
+            base_servings INTEGER NOT NULL DEFAULT 1,
+            calories_per_serving INTEGER NOT NULL DEFAULT 0,
+            protein_per_serving INTEGER NOT NULL DEFAULT 0,
+            ingredients_json TEXT NOT NULL DEFAULT '[]',
+            steps TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS shopping_items (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            amount REAL NOT NULL DEFAULT 0,
+            unit TEXT NOT NULL DEFAULT '',
+            done INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT ''
+        );
+        """
+    )
+    _seed_or_migrate_once(conn)
+    return conn
+
+
+def _seed_or_migrate_once(conn: sqlite3.Connection) -> None:
+    seeded = conn.execute("SELECT 1 FROM meta WHERE key = 'initialized'").fetchone()
+    if seeded:
+        return
+
+    source = DEFAULT_STORE
+    if LEGACY_STORE_FILE.exists():
         try:
-            return _normalize_store(json.loads(STORE_FILE.read_text(encoding="utf-8")))
+            loaded = json.loads(LEGACY_STORE_FILE.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                source = loaded
         except Exception:
             pass
-    initial = json.loads(json.dumps(DEFAULT_STORE))
-    STORE_FILE.write_text(json.dumps(initial, ensure_ascii=False, indent=2), encoding="utf-8")
-    return initial
+
+    now = datetime.now(timezone.utc).isoformat()
+    with conn:
+        for idx, r in enumerate(source.get("recipes", [])):
+            if not isinstance(r, dict):
+                continue
+            rid = str(r.get("id") or uuid.uuid4().hex[:8])
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO recipes
+                (id, title, cookware, prep_minutes, base_servings, calories_per_serving, protein_per_serving, ingredients_json, steps, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    rid,
+                    str(r.get("title") or "").strip() or "未命名菜谱",
+                    str(r.get("cookware") or r.get("category") or "平底锅").strip(),
+                    int(r.get("prep_minutes") or 20),
+                    int(r.get("base_servings") or 1),
+                    int(r.get("calories_per_serving") or 0),
+                    int(r.get("protein_per_serving") or 0),
+                    json.dumps(_normalize_ingredients(r.get("ingredients")), ensure_ascii=False),
+                    str(r.get("steps") or ""),
+                    f"{now}_{idx:04d}",
+                ),
+            )
+        for idx, s in enumerate(source.get("shopping", [])):
+            if not isinstance(s, dict):
+                continue
+            sid = str(s.get("id") or uuid.uuid4().hex[:8])
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO shopping_items (id, name, amount, unit, done, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sid,
+                    str(s.get("name") or "").strip(),
+                    float(s.get("amount") or 0),
+                    str(s.get("unit") or "").strip(),
+                    1 if s.get("done") else 0,
+                    f"{now}_{idx:04d}",
+                ),
+            )
+        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('initialized', '1')")
 
 
-def _save_store(data: Dict[str, Any]) -> Dict[str, Any]:
-    APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    STORE_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return data
+def _row_to_recipe(r: sqlite3.Row) -> Dict[str, Any]:
+    try:
+        ings = json.loads(r["ingredients_json"])
+    except Exception:
+        ings = []
+    return {
+        "id": r["id"],
+        "title": r["title"],
+        "cookware": r["cookware"],
+        "prep_minutes": r["prep_minutes"],
+        "base_servings": r["base_servings"],
+        "calories_per_serving": r["calories_per_serving"],
+        "protein_per_serving": r["protein_per_serving"],
+        "ingredients": ings,
+        "steps": r["steps"],
+    }
+
+
+def _row_to_shopping(r: sqlite3.Row) -> Dict[str, Any]:
+    return {
+        "id": r["id"],
+        "name": r["name"],
+        "amount": r["amount"],
+        "unit": r["unit"],
+        "done": bool(r["done"]),
+    }
 
 
 class IngredientItem(BaseModel):
@@ -171,11 +273,17 @@ def get_recipes_data(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    store = _load_store()
+    conn = _get_conn()
+    try:
+        all_recipes = [_row_to_recipe(r) for r in conn.execute("SELECT * FROM recipes ORDER BY created_at DESC").fetchall()]
+        shopping = [_row_to_shopping(r) for r in conn.execute("SELECT * FROM shopping_items ORDER BY created_at DESC").fetchall()]
+    finally:
+        conn.close()
+
     ql = q.strip().lower()
-    cookwares = sorted({r.get("cookware", "平底锅") for r in store["recipes"]})
+    cookwares = sorted({r.get("cookware", "平底锅") for r in all_recipes})
     filtered = []
-    for r in store["recipes"]:
+    for r in all_recipes:
         if cookware != "all" and r.get("cookware") != cookware:
             continue
         if max_minutes is not None and int(r.get("prep_minutes") or 0) > max_minutes:
@@ -188,7 +296,7 @@ def get_recipes_data(
     return {
         "cookwares": cookwares,
         "recipes": filtered,
-        "shopping": store["shopping"],
+        "shopping": shopping,
     }
 
 
@@ -199,7 +307,6 @@ def create_recipe(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    store = _load_store()
     item = {
         "id": uuid.uuid4().hex[:8],
         "title": body.title.strip(),
@@ -211,9 +318,32 @@ def create_recipe(
         "ingredients": [i.model_dump() for i in body.ingredients if i.name.strip()],
         "steps": body.steps.strip(),
     }
-    store["recipes"].insert(0, item)
-    _save_store(store)
-    return item
+    now = datetime.now(timezone.utc).isoformat()
+    conn = _get_conn()
+    try:
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO recipes
+                (id, title, cookware, prep_minutes, base_servings, calories_per_serving, protein_per_serving, ingredients_json, steps, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item["id"],
+                    item["title"],
+                    item["cookware"],
+                    item["prep_minutes"],
+                    item["base_servings"],
+                    item["calories_per_serving"],
+                    item["protein_per_serving"],
+                    json.dumps(item["ingredients"], ensure_ascii=False),
+                    item["steps"],
+                    now,
+                ),
+            )
+        return item
+    finally:
+        conn.close()
 
 
 @router.put("/{recipe_id}")
@@ -224,22 +354,35 @@ def update_recipe(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    store = _load_store()
-    for r in store["recipes"]:
-        if r["id"] == recipe_id:
-            r.update(
-                title=body.title.strip(),
-                cookware=body.cookware.strip() or "平底锅",
-                prep_minutes=body.prep_minutes,
-                base_servings=body.base_servings,
-                calories_per_serving=body.calories_per_serving,
-                protein_per_serving=body.protein_per_serving,
-                ingredients=[i.model_dump() for i in body.ingredients if i.name.strip()],
-                steps=body.steps.strip(),
+    ings = [i.model_dump() for i in body.ingredients if i.name.strip()]
+    conn = _get_conn()
+    try:
+        with conn:
+            cur = conn.execute(
+                """
+                UPDATE recipes
+                SET title = ?, cookware = ?, prep_minutes = ?, base_servings = ?,
+                    calories_per_serving = ?, protein_per_serving = ?, ingredients_json = ?, steps = ?
+                WHERE id = ?
+                """,
+                (
+                    body.title.strip(),
+                    body.cookware.strip() or "平底锅",
+                    body.prep_minutes,
+                    body.base_servings,
+                    body.calories_per_serving,
+                    body.protein_per_serving,
+                    json.dumps(ings, ensure_ascii=False),
+                    body.steps.strip(),
+                    recipe_id,
+                ),
             )
-            _save_store(store)
-            return r
-    raise HTTPException(status_code=404, detail="Recipe not found")
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Recipe not found")
+        row = conn.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+        return _row_to_recipe(row)
+    finally:
+        conn.close()
 
 
 @router.delete("/{recipe_id}")
@@ -249,10 +392,13 @@ def delete_recipe(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    store = _load_store()
-    store["recipes"] = [r for r in store["recipes"] if r["id"] != recipe_id]
-    _save_store(store)
-    return {"ok": True}
+    conn = _get_conn()
+    try:
+        with conn:
+            conn.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,))
+        return {"ok": True}
+    finally:
+        conn.close()
 
 
 @router.post("/merge-shopping")
@@ -261,44 +407,61 @@ def merge_recipes_to_shopping(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
-    """Merge ingredients from multiple selected recipes (scaled by servings) into the shopping list."""
+    """Transactionally merge scaled recipe ingredients into the shared shopping list."""
     _require_access(identity, db)
-    store = _load_store()
-    recipe_map = {r["id"]: r for r in store["recipes"]}
-    merged: Dict[tuple, float] = defaultdict(float)
+    conn = _get_conn()
+    try:
+        conn.isolation_level = None
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            recipe_rows = conn.execute("SELECT id, base_servings, ingredients_json FROM recipes").fetchall()
+            recipe_map = {r["id"]: r for r in recipe_rows}
+            merged: Dict[tuple, float] = defaultdict(float)
 
-    for sel in body.selections:
-        r = recipe_map.get(sel.recipe_id)
-        if not r:
-            continue
-        base = max(1, float(r.get("base_servings") or 1))
-        ratio = sel.servings / base
-        for ing in r.get("ingredients", []):
-            key = (ing["name"].strip(), ing.get("unit", "").strip())
-            merged[key] += float(ing.get("amount") or 0) * ratio
+            for sel in body.selections:
+                r = recipe_map.get(sel.recipe_id)
+                if not r:
+                    continue
+                base = max(1.0, float(r["base_servings"] or 1))
+                ratio = sel.servings / base
+                for ing in json.loads(r["ingredients_json"] or "[]"):
+                    key = (str(ing["name"]).strip(), str(ing.get("unit", "")).strip())
+                    merged[key] += float(ing.get("amount") or 0) * ratio
 
-    if not merged:
-        return {"merged_count": 0}
+            if not merged:
+                conn.execute("COMMIT")
+                return {"merged_count": 0}
 
-    # Merge into existing undone shopping items when (name, unit) matches
-    existing_undone = {
-        (it["name"].strip(), (it.get("unit") or "").strip()): it
-        for it in store["shopping"]
-        if not it.get("done")
-    }
-    for (name, unit), total_amt in merged.items():
-        rounded = round(total_amt, 1)
-        if (name, unit) in existing_undone:
-            existing_undone[(name, unit)]["amount"] = round(
-                float(existing_undone[(name, unit)].get("amount") or 0) + rounded, 1
-            )
-        else:
-            store["shopping"].insert(
-                0,
-                {"id": uuid.uuid4().hex[:8], "name": name, "amount": rounded, "unit": unit, "done": False},
-            )
-    _save_store(store)
-    return {"merged_count": len(merged)}
+            undone_rows = conn.execute(
+                "SELECT id, name, amount, unit FROM shopping_items WHERE done = 0"
+            ).fetchall()
+            existing_undone = {
+                (r["name"].strip(), (r["unit"] or "").strip()): r
+                for r in undone_rows
+            }
+            now = datetime.now(timezone.utc).isoformat()
+
+            for (name, unit), total_amt in merged.items():
+                rounded = round(total_amt, 1)
+                if (name, unit) in existing_undone:
+                    existing = existing_undone[(name, unit)]
+                    new_amt = round(float(existing["amount"] or 0) + rounded, 1)
+                    conn.execute(
+                        "UPDATE shopping_items SET amount = ? WHERE id = ?",
+                        (new_amt, existing["id"]),
+                    )
+                else:
+                    conn.execute(
+                        "INSERT INTO shopping_items (id, name, amount, unit, done, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+                        (uuid.uuid4().hex[:8], name, rounded, unit, now),
+                    )
+            conn.execute("COMMIT")
+            return {"merged_count": len(merged)}
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.close()
 
 
 @router.post("/shopping")
@@ -308,7 +471,6 @@ def add_shopping_item(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    store = _load_store()
     item = {
         "id": uuid.uuid4().hex[:8],
         "name": body.name.strip(),
@@ -316,9 +478,17 @@ def add_shopping_item(
         "unit": body.unit.strip(),
         "done": False,
     }
-    store["shopping"].insert(0, item)
-    _save_store(store)
-    return item
+    now = datetime.now(timezone.utc).isoformat()
+    conn = _get_conn()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO shopping_items (id, name, amount, unit, done, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+                (item["id"], item["name"], item["amount"], item["unit"], now),
+            )
+        return item
+    finally:
+        conn.close()
 
 
 @router.patch("/shopping/{item_id}")
@@ -329,13 +499,19 @@ def toggle_shopping_item(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    store = _load_store()
-    for it in store["shopping"]:
-        if it["id"] == item_id:
-            it["done"] = body.done
-            _save_store(store)
-            return it
-    raise HTTPException(status_code=404, detail="Item not found")
+    conn = _get_conn()
+    try:
+        with conn:
+            cur = conn.execute(
+                "UPDATE shopping_items SET done = ? WHERE id = ?",
+                (1 if body.done else 0, item_id),
+            )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Item not found")
+        row = conn.execute("SELECT * FROM shopping_items WHERE id = ?", (item_id,)).fetchone()
+        return _row_to_shopping(row)
+    finally:
+        conn.close()
 
 
 @router.delete("/shopping/{item_id}")
@@ -345,10 +521,13 @@ def delete_shopping_item(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    store = _load_store()
-    store["shopping"] = [x for x in store["shopping"] if x["id"] != item_id]
-    _save_store(store)
-    return {"ok": True}
+    conn = _get_conn()
+    try:
+        with conn:
+            conn.execute("DELETE FROM shopping_items WHERE id = ?", (item_id,))
+        return {"ok": True}
+    finally:
+        conn.close()
 
 
 @router.post("/shopping/clear-done")
@@ -357,10 +536,13 @@ def clear_done_shopping(
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    store = _load_store()
-    store["shopping"] = [x for x in store["shopping"] if not x.get("done")]
-    _save_store(store)
-    return {"ok": True}
+    conn = _get_conn()
+    try:
+        with conn:
+            conn.execute("DELETE FROM shopping_items WHERE done = 1")
+        return {"ok": True}
+    finally:
+        conn.close()
 
 
 def render_page(service: Service, identity: CurrentIdentity) -> str:
