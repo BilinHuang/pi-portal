@@ -15,6 +15,13 @@ function sameScore(a, b) {
     (Number.isFinite(Number(a)) && Number(a) === Number(b));
 }
 
+function formatIntervalLabel(minutes) {
+  const m = Number(minutes) || 60;
+  if (m === 1440) return "每天检查一次";
+  if (m % 60 === 0) return m === 60 ? "每小时检查一次" : `每 ${m / 60} 小时检查一次`;
+  return `每 ${m} 分钟检查一次`;
+}
+
 /* ---------- Chart ---------- */
 let cwamHistory = [];
 
@@ -144,6 +151,89 @@ cwamEl("refresh").onclick = async function () {
   }
 };
 
+/* ---------- Cadence frequency ---------- */
+let savedIntervalMinutes = 60;
+
+function updateCadenceFootnote(minutes) {
+  const note = document.getElementById("cadence-footnote");
+  if (note) {
+    note.textContent = `悉尼时间 · 起止日均包含在内 · 启用期间${formatIntervalLabel(minutes)}`;
+  }
+}
+
+async function loadSettings() {
+  const sel = document.getElementById("cwam-interval");
+  const customInput = document.getElementById("cwam-interval-custom");
+  const saveBtn = document.getElementById("save-interval");
+  if (!sel) return;
+
+  const res = await fetch("/api/v1/cwam/settings", {cache: "no-store"});
+  if (!res.ok) return;
+  const data = await res.json();
+  savedIntervalMinutes = Number(data.interval_minutes) || 60;
+  updateCadenceFootnote(savedIntervalMinutes);
+
+  const presetValues = [...sel.options].map(o => o.value).filter(v => v !== "custom");
+  if (presetValues.includes(String(savedIntervalMinutes))) {
+    sel.value = String(savedIntervalMinutes);
+    customInput.classList.add("hidden");
+  } else {
+    sel.value = "custom";
+    customInput.value = String(savedIntervalMinutes);
+    customInput.classList.remove("hidden");
+  }
+  saveBtn.classList.add("hidden");
+}
+
+function initSettingsHandlers() {
+  const sel = document.getElementById("cwam-interval");
+  const customInput = document.getElementById("cwam-interval-custom");
+  const saveBtn = document.getElementById("save-interval");
+  const status = document.getElementById("window-status");
+  if (!sel || !saveBtn) return;
+
+  const currentSelection = () => {
+    if (sel.value === "custom") return parseInt(customInput.value, 10);
+    return parseInt(sel.value, 10);
+  };
+
+  const syncDirty = () => {
+    const isCustom = sel.value === "custom";
+    customInput.classList.toggle("hidden", !isCustom);
+    const val = currentSelection();
+    saveBtn.classList.toggle("hidden", val === savedIntervalMinutes);
+  };
+
+  sel.addEventListener("change", syncDirty);
+  customInput.addEventListener("input", syncDirty);
+
+  saveBtn.addEventListener("click", async () => {
+    const val = currentSelection();
+    if (!Number.isFinite(val) || val < 5 || val > 1440) {
+      status.textContent = "频率需在 5 至 1440 分钟之间";
+      return;
+    }
+    saveBtn.disabled = true;
+    try {
+      const res = await fetch("/api/v1/cwam/settings", {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({interval_minutes: val}),
+      });
+      if (!res.ok) throw Error("频率保存失败");
+      const out = await res.json();
+      savedIntervalMinutes = out.interval_minutes;
+      updateCadenceFootnote(savedIntervalMinutes);
+      saveBtn.classList.add("hidden");
+      status.textContent = `检查频率已更新：${formatIntervalLabel(savedIntervalMinutes)}`;
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+}
+
 /* ---------- Date helpers (plain YYYY-MM-DD strings, no time zones) ---------- */
 const pad = n => String(n).padStart(2, "0");
 const isoOf = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -175,10 +265,6 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/**
- * Month calendar for picking a start/end range. `range` holds the form's two
- * hidden inputs; picking start moves on to end, and picking end closes.
- */
 function showPicker(row, range, field, buttons, onChange) {
   const wasOpen = openPicker && openPicker.row === row && openPicker.field === field;
   closePicker();
@@ -203,7 +289,6 @@ function showPicker(row, range, field, buttons, onChange) {
   todayBtn.type = "button";
   foot.append(hint, todayBtn);
   pop.append(head, grid, foot);
-  // Day cells are re-rendered on click, so stop the outside-click check from seeing a detached target.
   pop.addEventListener("click", e => e.stopPropagation());
 
   const state = {row, pop, buttons, field};
@@ -264,14 +349,19 @@ function showPicker(row, range, field, buttons, onChange) {
 function editWindow(row = {term: "", start: "", end: "", enabled: true}) {
   const form = make("form", "window-row");
   form.innerHTML =
-    '<input class="window-term" name="term" maxlength="64" placeholder="学期名称" required aria-label="学期">' +
+    '<div class="window-head">' +
+      '<input class="window-term" name="term" maxlength="64" placeholder="学期名称" required aria-label="学期">' +
+      '<div class="window-row-actions">' +
+        '<label class="switch" title="启用"><input type="checkbox" name="enabled" aria-label="启用"><span></span></label>' +
+        '<button class="btn btn-accent save" type="submit">保存</button>' +
+      '</div>' +
+    '</div>' +
     '<input type="hidden" name="start"><input type="hidden" name="end">' +
-    '<button type="button" class="date-field" data-field="start" aria-haspopup="dialog" aria-expanded="false"></button>' +
-    '<span class="text-muted">–</span>' +
-    '<button type="button" class="date-field" data-field="end" aria-haspopup="dialog" aria-expanded="false"></button>' +
-    '<div class="window-row-actions">' +
-    '<label class="switch" title="启用"><input type="checkbox" name="enabled" aria-label="启用"><span></span></label>' +
-    '<button class="btn btn-accent save" type="submit">保存</button></div>';
+    '<div class="window-dates">' +
+      '<div class="date-field-item"><span class="date-field-label">开始</span><button type="button" class="date-field" data-field="start" aria-haspopup="dialog" aria-expanded="false"></button></div>' +
+      '<span class="text-muted date-sep">–</span>' +
+      '<div class="date-field-item"><span class="date-field-label">结束</span><button type="button" class="date-field" data-field="end" aria-haspopup="dialog" aria-expanded="false"></button></div>' +
+    '</div>';
   for (const name of ["term", "start", "end"]) form.elements[name].value = row[name] || "";
   form.elements.enabled.checked = !!row.enabled;
 
@@ -329,5 +419,7 @@ async function loadWindows() {
 }
 
 document.querySelector("#add-window").onclick = () => editWindow().elements.term.focus();
+initSettingsHandlers();
+loadSettings().catch(() => {});
 loadWindows().catch(err => document.querySelector("#window-status").textContent = err.message);
 loadCwam();

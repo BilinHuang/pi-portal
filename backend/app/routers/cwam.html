@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CWAM 追踪</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.0">
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1">
 </head>
 <body>
-  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+  <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
 
   <main class="app-shell narrow">
     <h1 class="large-title">CWAM</h1>
@@ -32,12 +32,32 @@
     <div class="list-group" id="cwam-records"></div>
 
     <h2 class="group-title">自动检查窗口</h2>
-    <p class="group-footnote">悉尼时间 · 起止日均包含在内 · 启用期间每小时检查一次</p>
+    <p class="group-footnote" id="cadence-footnote">悉尼时间 · 起止日均包含在内 · 启用期间每小时检查一次</p>
+    <div class="list-group" style="margin-bottom:0.75rem;">
+      <div class="list-row cadence-row">
+        <label for="cwam-interval">检查频率</label>
+        <div class="cadence-controls">
+          <select id="cwam-interval" class="cell-select" aria-label="自动检查频率">
+            <option value="15">每 15 分钟</option>
+            <option value="30">每 30 分钟</option>
+            <option value="60" selected>每 1 小时</option>
+            <option value="120">每 2 小时</option>
+            <option value="240">每 4 小时</option>
+            <option value="360">每 6 小时</option>
+            <option value="720">每 12 小时</option>
+            <option value="1440">每天一次</option>
+            <option value="custom">自定义（分钟）</option>
+          </select>
+          <input type="number" id="cwam-interval-custom" class="cell-num hidden" min="5" max="1440" value="60" aria-label="自定义分钟数">
+          <button type="button" class="btn btn-accent hidden" id="save-interval">保存</button>
+        </div>
+      </div>
+    </div>
     <div class="list-group" id="window-list"></div>
     <p style="margin-top:0.5rem"><button type="button" class="btn btn-plain" id="add-window">新增窗口</button></p>
     <p id="window-status" class="inline-status" role="status"></p>
   </main>
 
-  <script src="/static/js/cwam.js?v=3"></script>
+  <script src="/static/js/cwam.js?v=4"></script>
 </body>
 </html>

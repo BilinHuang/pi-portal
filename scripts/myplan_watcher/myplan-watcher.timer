@@ -1,8 +1,8 @@
 [Unit]
-Description=Check the configured CWAM windows hourly (Sydney)
+Description=Check the configured CWAM windows at the configured interval (Sydney)
 
 [Timer]
-OnCalendar=*-*-* *:00:00 Australia/Sydney
+OnCalendar=*-*-* *:00/5:00 Australia/Sydney
 Persistent=true
 Unit=myplan-watcher.service
 

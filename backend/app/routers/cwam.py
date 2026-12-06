@@ -1,25 +1,28 @@
-"""Private CWAM observations and an on-demand check under the watcher profile lock."""
+"""Private CWAM observations, configurable check cadence, and on-demand check under the watcher profile lock."""
 import json
 import os
 import subprocess
-
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
-
-from ..config import DATA_DIR, BASE_DIR
 from contextlib import closing
 from datetime import date
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+
+from ..config import BASE_DIR, DATA_DIR
 from ..database import get_db
-from ..models import Service
-from ..dependencies import get_current_identity, can_launch_service
-from scripts.myplan_watcher.cadence import connect
+from ..dependencies import ensure_service_access, get_current_identity
+from scripts.myplan_watcher.cadence import (
+    MAX_INTERVAL_MINUTES,
+    MIN_INTERVAL_MINUTES,
+    connect,
+    get_interval_minutes,
+    set_interval_minutes,
+)
 
 
 def require_access(identity=Depends(get_current_identity), db: Session = Depends(get_db)):
-    service = db.query(Service).filter_by(slug="cwam").first()
-    if not service or not can_launch_service(identity, service):
-        raise HTTPException(404, "Not Found")
+    ensure_service_access("cwam", identity, db)
 
 
 router = APIRouter(prefix="/api/v1/cwam", dependencies=[Depends(require_access)])
@@ -44,8 +47,11 @@ def refresh(x_cwam_refresh: str = Header(default="")):
         raise HTTPException(400, "缺少更新标记")
     folder = BASE_DIR / "scripts/myplan_watcher"
     try:
-        run = subprocess.run(["/usr/bin/xvfb-run", "-a", str(folder / ".venv/bin/python"),
-                              "watcher.py", "--once"], cwd=folder, env={**os.environ, "HEADLESS": "false"})
+        run = subprocess.run(
+            ["/usr/bin/xvfb-run", "-a", str(folder / ".venv/bin/python"), "watcher.py", "--once"],
+            cwd=folder,
+            env={**os.environ, "HEADLESS": "false"},
+        )
     except OSError:
         raise HTTPException(503, "检查环境不可用")
     if run.returncode == 75:
@@ -53,6 +59,23 @@ def refresh(x_cwam_refresh: str = Header(default="")):
     if run.returncode:
         raise HTTPException(502, "本次抓取或推送失败")
     return {"ok": True}
+
+
+class CadenceSettings(BaseModel):
+    interval_minutes: int = Field(..., ge=MIN_INTERVAL_MINUTES, le=MAX_INTERVAL_MINUTES)
+
+
+@router.get("/settings")
+def read_settings():
+    with closing(connect()) as db:
+        return {"interval_minutes": get_interval_minutes(db)}
+
+
+@router.put("/settings")
+def update_settings(body: CadenceSettings):
+    with closing(connect()) as db:
+        saved = set_interval_minutes(body.interval_minutes, db)
+    return {"ok": True, "interval_minutes": saved}
 
 
 class Window(BaseModel):

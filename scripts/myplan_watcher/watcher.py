@@ -92,7 +92,13 @@ async def run(daemon=False, manual=False):
                 code = 75
             if not daemon:
                 return code
-            interval = 3600 + random.choice((-1, 1)) * random.uniform(180, 300)
+            try:
+                from cadence import get_interval_minutes
+                base_seconds = get_interval_minutes() * 60
+            except Exception:
+                base_seconds = 3600
+            jitter = min(300, max(15, base_seconds * 0.08))
+            interval = base_seconds + random.choice((-1, 1)) * random.uniform(jitter * 0.6, jitter)
             await asyncio.sleep(max(0, start + interval - loop.time()))
     except asyncio.CancelledError:
         logging.info("已停止")
