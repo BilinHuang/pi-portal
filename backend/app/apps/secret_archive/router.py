@@ -26,6 +26,7 @@ APP_DATA_DIR = DATA_DIR / "secret_archive"
 VAULT_ROOT = Path(os.getenv("PORTAL_ARCHIVE_DIR", str(APP_DATA_DIR / "vault")))
 TAGS_FILE = APP_DATA_DIR / "tags.json"
 TEXT_EXTS = {".md", ".markdown", ".txt", ".json", ".yaml", ".yml", ".csv", ".log"}
+INLINE_SAFE_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MAX_UPLOAD_BYTES = 80 * 1024 * 1024
 
 
@@ -196,10 +197,18 @@ def serve_archive_file(
     target = _safe_resolve(path)
     if not target.is_file():
         raise HTTPException(status_code=404, detail="Not Found")
-    headers = {}
-    if download:
-        headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{urllib.parse.quote(target.name)}"
-    return FileResponse(str(target), headers=headers)
+    ext = target.suffix.lower()
+    allow_inline = (not download) and (ext in INLINE_SAFE_EXTS)
+    encoded_name = urllib.parse.quote(target.name)
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+    }
+    if allow_inline:
+        headers["Content-Disposition"] = f"inline; filename*=UTF-8''{encoded_name}"
+        return FileResponse(str(target), headers=headers)
+    headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded_name}"
+    return FileResponse(str(target), media_type="application/octet-stream", headers=headers)
 
 
 @router.post("/folder")
