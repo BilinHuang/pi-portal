@@ -106,7 +106,6 @@ def create_user(
     new_user = User(
         username=username_clean,
         password_hash=hash_password(payload.password),
-        password_plain="",
         role=payload.role,
         user_tag=tag_clean,
         ai_daily_limit=payload.ai_daily_limit,
@@ -161,7 +160,6 @@ def reset_user_password(
         raise HTTPException(status_code=404, detail="Not Found")
 
     user.password_hash = hash_password(payload.new_password)
-    user.password_plain = ""
     db.commit()
     return {"success": True, "message": f"用户 [{user.username}] 的密码已更新"}
 
@@ -213,7 +211,6 @@ def update_user_full(
 
     if payload.password is not None and payload.password.strip():
         user.password_hash = hash_password(payload.password)
-        user.password_plain = ""
 
     if payload.role is not None:
         if identity.user and identity.user.id == user_id and payload.role != "admin":

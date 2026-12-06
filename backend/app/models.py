@@ -34,8 +34,6 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     username = Column(String(50), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
-    # Stored for admin inspection on personal node
-    password_plain = Column(String(128), nullable=True, default="")
     role = Column(String(20), nullable=False, default="user")  # 'admin' or 'user'
     # Circle classification tag: '初中', '高中', '大学', '家人', '验证码', '管理员'
     user_tag = Column(String(32), nullable=False, default="普通")

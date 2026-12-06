@@ -174,7 +174,6 @@ def register_account(
     new_user = User(
         username=username_clean,
         password_hash=hash_password(payload.password),
-        password_plain="",
         role="user",
         user_tag=user_tag,
         ai_daily_limit=50,
