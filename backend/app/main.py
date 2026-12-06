@@ -6,20 +6,7 @@ from fastapi.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .apps import (
-    family_recipes,
-    gitea_git,
-    immich_photos,
-    mac_ai_assistant,
-    mac_video_transcode,
-    midnight_cinema,
-    music_stream,
-    pi_power_console,
-    secret_archive,
-    smart_home_hub,
-    vaultwarden,
-    wireguard_panel,
-)
+from .apps.registry import get_app_routers
 from .config import FRONTEND_DIR
 from .database import Base, engine, ensure_schema_migrations
 from .routers import admin, ai, auth, cwam, notes, notify, reader, relay, services, speedtest, studio, widgets
@@ -48,18 +35,8 @@ app.include_router(studio.router)
 app.include_router(relay.router)
 app.include_router(reader.router)
 app.include_router(admin.router)
-app.include_router(mac_ai_assistant.router)
-app.include_router(smart_home_hub.router)
-app.include_router(family_recipes.router)
-app.include_router(music_stream.router)
-app.include_router(immich_photos.router)
-app.include_router(mac_video_transcode.router)
-app.include_router(gitea_git.router)
-app.include_router(vaultwarden.router)
-app.include_router(wireguard_panel.router)
-app.include_router(midnight_cinema.router)
-app.include_router(secret_archive.router)
-app.include_router(pi_power_console.router)
+for _app_router in get_app_routers():
+    app.include_router(_app_router)
 
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

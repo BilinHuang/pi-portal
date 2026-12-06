@@ -15,6 +15,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from backend.app.apps.registry import get_app_seed_services
+from backend.app.config import AVAILABLE_SERVICE_STATUSES
 from backend.app.database import Base, SessionLocal, engine, ensure_schema_migrations
 from backend.app.models import ActivationCode, Note, Service, User
 from backend.app.security import hash_password
@@ -49,7 +51,7 @@ def seed():
                 if getattr(existing_user, "user_tag", "普通") in (None, "", "普通"):
                     existing_user.user_tag = tag
 
-        # 2. Seed Services across internal tiers
+        # 2. Seed core built-in services + modular apps from centralized APP_REGISTRY
         services_data = [
             {
                 "slug": "pi-status-note",
@@ -85,116 +87,15 @@ def seed():
                 "sort_order": 3,
             },
             {
-                "slug": "mac-ai-assistant",
-                "name": "Mac 本地大模型",
-                "description": "挂载于 Mac 节点的 Ollama 本地推理服务。",
-                "icon": "🧠",
-                "tier": "6+",
-                "target_url": "/apps/mac-ai-assistant",
-                "open_in_new_tab": False,
-                "status": "offline",
-                "sort_order": 4,
-            },
-            {
-                "slug": "smart-home-hub",
-                "name": "智能家居",
-                "description": "传感器监控与自动化规则编排。",
-                "icon": "🏡",
-                "tier": "6+",
-                "target_url": "/apps/smart-home-hub",
-                "open_in_new_tab": False,
-                "status": "wip",
-                "sort_order": 5,
-            },
-            {
-                "slug": "family-recipes",
-                "name": "家庭菜谱",
-                "description": "日常采购清单与菜谱归档。",
-                "icon": "🍲",
-                "tier": "9+",
-                "target_url": "/apps/family-recipes",
+                "slug": "cwam",
+                "name": "CWAM 追踪",
+                "description": "成绩变化与考试检查窗口",
+                "icon": "📈",
+                "tier": "15+",
+                "target_url": "/apps/cwam",
                 "open_in_new_tab": False,
                 "status": "active",
-                "sort_order": 1,
-            },
-            {
-                "slug": "music-stream",
-                "name": "音乐串流",
-                "description": "Navidrome 无损音乐服务器。",
-                "icon": "🎵",
-                "tier": "9+",
-                "target_url": "/apps/music-stream",
-                "open_in_new_tab": True,
-                "status": "disabled",
-                "sort_order": 2,
-            },
-            {
-                "slug": "immich-photos",
-                "name": "私有相册",
-                "description": "手机照片自动备份与时间线检索。",
-                "icon": "🖼️",
-                "tier": "12+",
-                "target_url": "/apps/immich-photos",
-                "open_in_new_tab": True,
-                "status": "active",
-                "sort_order": 1,
-            },
-            {
-                "slug": "mac-video-transcode",
-                "name": "Mac 媒体转码",
-                "description": "调用 Mac 硬件编码器处理视频转码任务。",
-                "icon": "🎞️",
-                "tier": "12+",
-                "target_url": "/apps/mac-video-transcode",
-                "open_in_new_tab": True,
-                "status": "offline",
-                "sort_order": 2,
-            },
-            {
-                "slug": "gitea-git",
-                "name": "代码仓库",
-                "description": "轻量 Git 代码托管与 CI 节点。",
-                "icon": "🦊",
-                "tier": "12+",
-                "target_url": "/apps/gitea-git",
-                "open_in_new_tab": True,
-                "status": "wip",
                 "sort_order": 3,
-            },
-            {
-                "slug": "vaultwarden",
-                "name": "密码金库",
-                "description": "个人密码管理与双重验证。",
-                "icon": "🔐",
-                "tier": "15+",
-                "target_url": "/apps/vaultwarden",
-                "open_in_new_tab": True,
-                "status": "active",
-                "sort_order": 1,
-            },
-            dict(slug="cwam", name="CWAM 追踪", description="成绩变化与考试检查窗口", icon="📈",
-                 tier="15+", target_url="/apps/cwam", open_in_new_tab=False, status="active", sort_order=3),
-            {
-                "slug": "pi-power-console",
-                "name": "Pi 按需唤醒控制",
-                "description": "配置各服务空闲自动下线时长（默认 10m）与 systemd-socket-proxyd 单元。",
-                "icon": "⚡",
-                "tier": "15+",
-                "target_url": "/apps/pi-power-console",
-                "open_in_new_tab": False,
-                "status": "active",
-                "sort_order": 4,
-            },
-            {
-                "slug": "wireguard-panel",
-                "name": "网络隧道",
-                "description": "Cloudflare 隧道与防火墙配置。",
-                "icon": "🛡️",
-                "tier": "15+",
-                "target_url": "/apps/wireguard-panel",
-                "open_in_new_tab": True,
-                "status": "disabled",
-                "sort_order": 2,
             },
             {
                 "slug": "story-studio",
@@ -218,28 +119,7 @@ def seed():
                 "status": "active",
                 "sort_order": 2,
             },
-            {
-                "slug": "midnight-cinema",
-                "name": "私人影院",
-                "description": "私人 4K 流媒体库。",
-                "icon": "🎬",
-                "tier": "18+",
-                "target_url": "/apps/midnight-cinema",
-                "open_in_new_tab": True,
-                "status": "active",
-                "sort_order": 3,
-            },
-            {
-                "slug": "secret-archive",
-                "name": "私密归档",
-                "description": "受限访问的加密文档与离线归档仓。",
-                "icon": "🗄️",
-                "tier": "18+",
-                "target_url": "/apps/secret-archive",
-                "open_in_new_tab": True,
-                "status": "offline",
-                "sort_order": 4,
-            },
+            *get_app_seed_services(),
         ]
 
         for s_data in services_data:
@@ -250,7 +130,7 @@ def seed():
                 db.add(
                     Service(
                         **s_data,
-                        is_enabled=(s_data["status"] == "active"),
+                        is_enabled=(s_data["status"] in AVAILABLE_SERVICE_STATUSES),
                     )
                 )
             else:

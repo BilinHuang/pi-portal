@@ -323,7 +323,7 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
   </style>
 </head>
 <body>
-  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+  <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
 
   <main class="app-shell">
     <div class="notes-head">
@@ -692,7 +692,7 @@ def _render_speedtest_app(service: Service, identity: CurrentIdentity) -> str:
   </style>
 </head>
 <body>
-  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+  <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
 
   <main class="app-shell narrow">
     <h1 class="large-title">{service.name}</h1>
@@ -969,42 +969,10 @@ def builtin_mini_app(
     if slug == "novel-reader":
         from .reader import render_novel_reader_app
         return render_novel_reader_app(service, identity)
-    if slug == "mac-ai-assistant":
-        from ..apps.mac_ai_assistant import render_page
-        return render_page(service, identity)
-    if slug == "smart-home-hub":
-        from ..apps.smart_home_hub import render_page
-        return render_page(service, identity)
-    if slug == "family-recipes":
-        from ..apps.family_recipes import render_page
-        return render_page(service, identity)
-    if slug == "music-stream":
-        from ..apps.music_stream import render_page
-        return render_page(service, identity)
-    if slug == "immich-photos":
-        from ..apps.immich_photos import render_page
-        return render_page(service, identity)
-    if slug == "mac-video-transcode":
-        from ..apps.mac_video_transcode import render_page
-        return render_page(service, identity)
-    if slug == "gitea-git":
-        from ..apps.gitea_git import render_page
-        return render_page(service, identity)
-    if slug == "vaultwarden":
-        from ..apps.vaultwarden import render_page
-        return render_page(service, identity)
-    if slug == "wireguard-panel":
-        from ..apps.wireguard_panel import render_page
-        return render_page(service, identity)
-    if slug == "midnight-cinema":
-        from ..apps.midnight_cinema import render_page
-        return render_page(service, identity)
-    if slug == "secret-archive":
-        from ..apps.secret_archive import render_page
-        return render_page(service, identity)
-    if slug == "pi-power-console":
-        from ..apps.pi_power_console import render_page
-        return render_page(service, identity)
+    from ..apps.registry import get_app_renderer
+    renderer = get_app_renderer(slug)
+    if renderer is not None:
+        return renderer(service, identity)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">
@@ -1015,7 +983,7 @@ def builtin_mini_app(
   <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
 </head>
 <body>
-  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+  <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
 
   <main class="app-shell narrow">
     <h1 class="large-title">{service.name}</h1>
