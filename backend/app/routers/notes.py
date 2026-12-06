@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..dependencies import CurrentIdentity, can_launch_service, get_current_identity
-from ..models import Note, Service
+from ..dependencies import CurrentIdentity, ensure_service_access, get_current_identity
+from ..models import Note
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
 
@@ -18,10 +18,8 @@ def _require_notes_available(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> CurrentIdentity:
-    """Ensure the caller has permission and 'pi-status-note' is active."""
-    service = db.query(Service).filter(Service.slug == "pi-status-note").first()
-    if service and not can_launch_service(identity, service):
-        raise HTTPException(status_code=404, detail="Not Found")
+    """Ensure the caller has permission and 'pi-status-note' is available (fail-closed)."""
+    ensure_service_access("pi-status-note", identity, db)
     return identity
 
 

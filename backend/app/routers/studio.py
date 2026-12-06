@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from ..config import KEYS_DIR, STUDIO_INPUT_DIR, STUDIO_OUTPUT_DIR
 from ..database import get_db
-from ..dependencies import CurrentIdentity, can_launch_service, get_current_identity
+from ..dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 from ..models import Service, User
 from .ai import _check_and_reset_daily
 
@@ -878,9 +878,7 @@ def _verify_and_deduct_quota(identity: CurrentIdentity, db: Session) -> None:
 
 
 def _require_studio_access(identity: CurrentIdentity, db: Session) -> None:
-    svc = db.query(Service).filter(Service.slug == "story-studio").first()
-    if svc and not can_launch_service(identity, svc):
-        raise HTTPException(status_code=404, detail="Not Found")
+    ensure_service_access("story-studio", identity, db)
 
 
 # ==================== API Endpoints ====================
@@ -1071,7 +1069,8 @@ def render_story_studio_app(service: Service, identity: CurrentIdentity) -> str:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <script src="/static/js/appearance.js?v=1"></script>
   <style>
     .studio-shell {{
       max-width: 920px;

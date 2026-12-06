@@ -4,12 +4,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import re
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from ..config import (
     ALL_TIERS,
     COOKIE_MAX_AGE,
+    COOKIE_SECURE,
     GUEST_COOKIE_NAME,
     REGISTRATION_IDENTITY_QUESTIONS,
     REGISTRATION_LIFE_QUESTIONS,
@@ -37,6 +38,13 @@ from ..security import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+def _is_secure_cookie(request: Request) -> bool:
+    if COOKIE_SECURE:
+        return True
+    proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return proto == "https" or request.url.scheme == "https"
 
 
 def _ordered_tiers(tiers_set: set) -> List[str]:
@@ -69,6 +77,7 @@ def get_register_questions():
 @router.post("/register", response_model=AuthStatusResponse)
 def register_account(
     payload: RegisterRequest,
+    request: Request,
     response: Response,
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
@@ -213,6 +222,7 @@ def register_account(
         value=token,
         max_age=COOKIE_MAX_AGE,
         httponly=True,
+        secure=_is_secure_cookie(request),
         samesite="lax",
     )
 
@@ -268,6 +278,7 @@ def get_me(identity: CurrentIdentity = Depends(get_current_identity)):
 @router.post("/login", response_model=AuthStatusResponse)
 def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
@@ -297,6 +308,7 @@ def login(
         value=token,
         max_age=COOKIE_MAX_AGE,
         httponly=True,
+        secure=_is_secure_cookie(request),
         samesite="lax",
     )
 
@@ -332,6 +344,7 @@ def login(
 @router.post("/activate", response_model=ActivateCodeResponse)
 def activate_code(
     payload: ActivateCodeRequest,
+    request: Request,
     response: Response,
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
@@ -357,6 +370,7 @@ def activate_code(
             value=signed_guest,
             max_age=COOKIE_MAX_AGE,
             httponly=True,
+            secure=_is_secure_cookie(request),
             samesite="lax",
         )
 

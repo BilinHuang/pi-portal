@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from ..config import NOVELS_DIR
 from ..database import get_db
-from ..dependencies import CurrentIdentity, can_launch_service, get_current_identity
+from ..dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 from ..models import Service
 
 router = APIRouter(prefix="/api/reader", tags=["reader"])
@@ -36,9 +36,7 @@ def _natural_sort_key(s: str) -> List[Any]:
 
 
 def _require_reader_access(identity: CurrentIdentity, db: Session) -> None:
-    svc = db.query(Service).filter(Service.slug == "novel-reader").first()
-    if svc and not can_launch_service(identity, svc):
-        raise HTTPException(status_code=404, detail="Not Found")
+    ensure_service_access("novel-reader", identity, db)
 
 
 def _safe_resolve(rel_path: str) -> Path:
@@ -186,7 +184,8 @@ def render_novel_reader_app(service: Service, identity: CurrentIdentity) -> str:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <script src="/static/js/appearance.js?v=1"></script>
   <style>
     :root {{
       --reader-card: var(--bg-card);

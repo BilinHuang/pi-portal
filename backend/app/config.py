@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -45,10 +46,27 @@ NOVELS_DIR = Path(os.getenv("PORTAL_NOVELS_DIR", str(BASE_DIR / "novels")))
 STUDIO_OUTPUT_DIR = DATA_DIR / "studio_outputs"
 STUDIO_INPUT_DIR = DATA_DIR / "studio_inputs"
 
-SECRET_KEY = os.getenv(
-    "DASHBOARD_SECRET_KEY",
-    "pi5-stealth-dashboard-secret-key-2026-change-in-production",
-)
+def _load_or_create_secret_key() -> str:
+    env_key = os.getenv("DASHBOARD_SECRET_KEY", "").strip()
+    if env_key:
+        return env_key
+    key_file = DATA_DIR / ".secret_key"
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    if key_file.exists():
+        existing = key_file.read_text(encoding="utf-8").strip()
+        if len(existing) >= 32:
+            return existing
+    generated = secrets.token_hex(32)
+    key_file.write_text(generated + "\n", encoding="utf-8")
+    try:
+        os.chmod(key_file, 0o600)
+    except OSError:
+        pass
+    return generated
+
+
+SECRET_KEY = _load_or_create_secret_key()
+COOKIE_SECURE = os.getenv("PORTAL_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes")
 
 SESSION_COOKIE_NAME = "pi_dash_session"
 GUEST_COOKIE_NAME = "pi_dash_guest"

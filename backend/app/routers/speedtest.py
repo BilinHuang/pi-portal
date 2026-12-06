@@ -15,8 +15,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..dependencies import CurrentIdentity, can_launch_service, get_current_identity
-from ..models import Service
+from ..dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 
 router = APIRouter(prefix="/api/speedtest", tags=["speedtest"])
 
@@ -29,10 +28,8 @@ def _require_speedtest_available(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> CurrentIdentity:
-    """Ensure the caller has permission and the speedtest-node service is currently active."""
-    service = db.query(Service).filter(Service.slug == "speedtest-node").first()
-    if service and not can_launch_service(identity, service):
-        raise HTTPException(status_code=404, detail="Not Found")
+    """Ensure the caller has permission and speedtest-node is available (fail-closed)."""
+    ensure_service_access("speedtest-node", identity, db)
     return identity
 
 

@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from ..config import KEYS_DIR
 from ..database import get_db
-from ..dependencies import CurrentIdentity, can_launch_service, get_current_identity
+from ..dependencies import CurrentIdentity, ensure_service_access, get_current_identity
 from ..models import Service
 from .studio import (
     AVAILABLE_MODELS,
@@ -89,9 +89,7 @@ relay_ctrl = RelayTaskController()
 
 
 def _require_relay_access(identity: CurrentIdentity, db: Session) -> None:
-    svc = db.query(Service).filter(Service.slug == "gemini-relay").first()
-    if svc and not can_launch_service(identity, svc):
-        raise HTTPException(status_code=404, detail="Not Found")
+    ensure_service_access("gemini-relay", identity, db)
 
 
 def _build_relay_payload(
@@ -339,7 +337,8 @@ def render_gemini_relay_app(service: Service, identity: CurrentIdentity) -> str:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.0" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <script src="/static/js/appearance.js?v=1"></script>
   <style>
     .relay-shell {{
       max-width: 920px;
