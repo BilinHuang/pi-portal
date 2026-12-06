@@ -257,7 +257,7 @@ def _upload_output_to_pi(url: str, worker_token: str, output_file: Path) -> str:
         conn.putrequest("POST", target_path)
         conn.putheader("Content-Type", "application/octet-stream")
         conn.putheader("Content-Length", str(file_size))
-        conn.putheader("X-Output-Filename", output_file.name)
+        conn.putheader("X-Output-Filename", urllib.parse.quote(output_file.name, safe=""))
         if worker_token:
             conn.putheader("X-Worker-Token", worker_token)
         conn.endheaders()

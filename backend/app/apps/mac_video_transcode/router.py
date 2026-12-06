@@ -574,7 +574,10 @@ async def worker_upload_job_output(
         if not row:
             raise HTTPException(status_code=404, detail="Job not found")
         ext = PRESETS.get(row["preset"], PRESETS["mov_hevc_vt"])["ext"]
-        safe_out = Path(x_output_filename or f"{job_id}_out{ext}").name
+        decoded_name = urllib.parse.unquote(x_output_filename) if x_output_filename else f"{job_id}_out{ext}"
+        safe_out = Path(decoded_name).name
+        if not safe_out or safe_out in (".", ".."):
+            safe_out = f"{job_id}_out{ext}"
         dest = OUTPUTS_DIR / f"{job_id}_{safe_out}"
         await stream_request_to_file(
             request,
