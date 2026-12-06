@@ -18,6 +18,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import http.client
 import io
 import json
 import os
@@ -25,6 +26,7 @@ import re
 import shutil
 import subprocess
 import threading
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -239,16 +241,42 @@ def _download_file_from_pi(url: str, worker_token: str, dest: Path) -> None:
 
 
 def _upload_output_to_pi(url: str, worker_token: str, output_file: Path) -> str:
-    headers = {
-        "Content-Type": "application/octet-stream",
-        "X-Output-Filename": output_file.name,
-        **_auth_headers(worker_token, "X-Worker-Token"),
-    }
-    data = output_file.read_bytes()
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=300) as resp:
-        payload = json.loads(resp.read().decode("utf-8", errors="ignore") or "{}")
+    """Stream-upload a transcoded output file to Pi in 1 MiB chunks without loading it into RAM."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError(f"Invalid upload URL: {url}")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    target_path = parsed.path or "/"
+    if parsed.query:
+        target_path += f"?{parsed.query}"
+
+    file_size = output_file.stat().st_size
+    conn_cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+    conn = conn_cls(parsed.hostname, port, timeout=600)
+    try:
+        conn.putrequest("POST", target_path)
+        conn.putheader("Content-Type", "application/octet-stream")
+        conn.putheader("Content-Length", str(file_size))
+        conn.putheader("X-Output-Filename", output_file.name)
+        if worker_token:
+            conn.putheader("X-Worker-Token", worker_token)
+        conn.endheaders()
+
+        with output_file.open("rb") as fh:
+            while True:
+                chunk = fh.read(1024 * 1024)
+                if not chunk:
+                    break
+                conn.send(chunk)
+
+        resp = conn.getresponse()
+        body = resp.read().decode("utf-8", errors="ignore")
+        if resp.status < 200 or resp.status >= 300:
+            raise RuntimeError(f"Output upload failed: HTTP {resp.status} {body[:200]}")
+        payload = json.loads(body or "{}")
         return str(payload.get("output_path") or output_file)
+    finally:
+        conn.close()
 
 
 def execute_transcode_job(
