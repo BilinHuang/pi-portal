@@ -5,13 +5,9 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# SQLite WAL database & generated outputs
-data/*.db
-data/*.db-shm
-data/*.db-wal
-data/studio_outputs/
-data/studio_inputs/
-data/.notify-locks/
+# Runtime data, signing secrets, SQLite WAL databases & generated outputs
+data/
+!data/.gitkeep
 
 # Gemini API Keys (keep keys/README.md tracked, ignore actual .key files)
 keys/*.key
