@@ -14,8 +14,13 @@ sudo systemctl daemon-reload
 for sock in "$UNITS_DIR"/*-proxy.socket; do
   [ -f "$sock" ] || continue
   base="$(basename "$sock")"
+  proxy_svc="${base%.socket}.service"
   svc="${base%-proxy.socket}.service"
   sudo systemctl disable "$svc" 2>/dev/null || true
+  # Restart proxy only if it is currently active so updated --exit-idle-time takes effect
+  if sudo systemctl is-active --quiet "$proxy_svc"; then
+    sudo systemctl restart "$proxy_svc"
+  fi
   sudo systemctl enable --now "$base"
   echo "Enabled on-demand socket: $base (main unit $svc remains asleep until woken)"
 done

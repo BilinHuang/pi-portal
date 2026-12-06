@@ -57,7 +57,7 @@
   </style>
 </head>
 <body>
-  <nav class="page-nav"><a class="back-link" href="/">Portal</a></nav>
+  <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
 
   <main class="app-shell pwr-shell">
     <h1 class="large-title">__SERVICE_NAME__</h1>
@@ -81,7 +81,7 @@
     </section>
 
     <h2 class="group-title">按需唤醒层（空闲自动归零内存）</h2>
-    <p class="group-footnote">Socket 监听中且主进程未启动时显示为「待机（按需唤醒）」，TCP 串流/下载期间绝不误杀。</p>
+    <p class="group-footnote">当前状态依据 systemd 主服务与 .socket 单元实时查询：Socket 监听中且主进程未启动时显示为「待机（按需唤醒）」，仅经由唤醒端口代理的连接会计入空闲计时。</p>
     <div class="list-group" id="ondemand-list"></div>
 
     <h2 class="group-title">最低常驻层（不可睡）</h2>

@@ -8,7 +8,6 @@ Manages 3 power tiers:
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -18,10 +17,8 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
 from ...config import DATA_DIR
-from ...database import get_db
 from ...dependencies import CurrentIdentity, get_current_identity
 
 router = APIRouter(prefix="/api/pi-power", tags=["pi-power-console"])
@@ -171,7 +168,7 @@ Type=simple
 User=pi
 WorkingDirectory={workdir}
 ExecStart={exec_start}
-ExecStartPost=/bin/bash -c 'for i in $(seq 1 50); do ss -lnt | grep -q ":{bport} " && exit 0; sleep 0.2; done; exit 1'
+ExecStartPost=/bin/bash -c 'for i in $(seq 1 50); do ss -lntH | awk "{{print \\$4}}" | grep -Eq ":{bport}$" && exit 0; sleep 0.2; done; exit 1'
 
 [Install]
 # Do not add WantedBy=multi-user.target so this unit stays asleep at boot
@@ -201,6 +198,17 @@ WantedBy=sockets.target
         f"{unit}-proxy.service": proxy_service,
         f"{unit}-proxy.socket": proxy_socket,
     }
+
+
+def _write_all_units(cfg: Dict[str, Any]) -> List[str]:
+    proxyd = _detect_proxyd_path()
+    UNITS_OUT_DIR.mkdir(parents=True, exist_ok=True)
+    written: List[str] = []
+    for s in cfg["on_demand_services"]:
+        for fname, content in _render_units(s, proxyd).items():
+            (UNITS_OUT_DIR / fname).write_text(content, encoding="utf-8")
+            written.append(fname)
+    return written
 
 
 class GlobalPowerUpdate(BaseModel):
@@ -262,7 +270,8 @@ def update_global_power(
     for s in cfg["on_demand_services"]:
         s["idle_time"] = idle
     _save_config(cfg)
-    return {"ok": True, "default_idle_time": idle}
+    _write_all_units(cfg)
+    return {"ok": True, "default_idle_time": idle, "units_regenerated": True}
 
 
 @router.put("/services/{service_id}")
@@ -286,6 +295,7 @@ def update_service_power(
             if body.working_dir is not None:
                 s["working_dir"] = body.working_dir.strip()
             _save_config(cfg)
+            _write_all_units(cfg)
             return s
     raise HTTPException(status_code=404, detail="Service not found")
 
@@ -308,13 +318,7 @@ def export_all_systemd_units(identity: CurrentIdentity = Depends(get_current_ide
     """Export all on-demand systemd .service / -proxy.service / -proxy.socket files to disk."""
     _require_admin(identity)
     cfg = _load_config()
-    proxyd = _detect_proxyd_path()
-    UNITS_OUT_DIR.mkdir(parents=True, exist_ok=True)
-    written: List[str] = []
-    for s in cfg["on_demand_services"]:
-        for fname, content in _render_units(s, proxyd).items():
-            (UNITS_OUT_DIR / fname).write_text(content, encoding="utf-8")
-            written.append(fname)
+    written = _write_all_units(cfg)
     return {"ok": True, "out_dir": str(UNITS_OUT_DIR.resolve()), "files": written}
 
 
