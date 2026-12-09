@@ -17,6 +17,14 @@ function applySavedAppearance() {
   document.querySelectorAll("[data-theme-opt]").forEach((btn) => {
     btn.classList.toggle("active-state-active", btn.dataset.themeOpt === theme);
   });
+  const isLg = style === "liquid-glass";
+  document.getElementById("lg-settings-panel")?.classList.toggle("hidden", !isLg);
+  document
+    .querySelector("#modal-appearance .modal-card")
+    ?.classList.toggle("modal-appearance-wide", isLg);
+  if (isLg && typeof window.ensureLiquidGlassModule === "function") {
+    window.ensureLiquidGlassModule();
+  }
 }
 
 applySavedAppearance();
@@ -109,6 +117,7 @@ document.addEventListener("DOMContentLoaded", () => {
     closeDropdown();
     applySavedAppearance();
     openModal("modal-appearance");
+    window.PiLiquidGlass?.refreshPreviewAndSliders?.();
   });
 
   // Seamless iOS App borderless WebShell bridge (shown only inside Portal iOS WKWebView)
@@ -128,6 +137,7 @@ document.addEventListener("DOMContentLoaded", () => {
     btn.addEventListener("click", () => {
       localStorage.setItem("pi_portal_style", btn.dataset.styleOpt);
       applySavedAppearance();
+      window.PiLiquidGlass?.refreshPreviewAndSliders?.();
     });
   });
 

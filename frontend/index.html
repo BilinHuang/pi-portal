@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Pi 5 Portal</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.4" />
-  <script src="/static/js/appearance.js?v=1"></script>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.5" />
+  <script src="/static/js/appearance.js?v=2"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -529,7 +529,7 @@
     </div>
   </div>
 
-  <!-- Modal: Appearance Settings (System-level CSS theme & style switcher) -->
+  <!-- Modal: Appearance Settings (System-level CSS theme, style switcher & iOS 27 Liquid Glass studio) -->
   <div class="modal-backdrop hidden" id="modal-appearance">
     <div class="modal-card">
       <div class="modal-header">
@@ -538,11 +538,60 @@
       </div>
       <div class="form-group">
         <label>界面风格</label>
-        <div class="state-segmented" style="grid-template-columns:repeat(2,1fr);" id="style-switcher">
-          <button type="button" class="state-btn" data-style-opt="ios">Apple App（分组卡片）</button>
-          <button type="button" class="state-btn" data-style-opt="apple-web">Apple Web（网页极简）</button>
+        <div class="state-segmented style-segmented-3" id="style-switcher">
+          <button type="button" class="state-btn style-opt-btn" data-style-opt="ios">
+            <span class="style-opt-title">Apple App</span>
+            <span class="style-opt-sub">分组卡片</span>
+          </button>
+          <button type="button" class="state-btn style-opt-btn" data-style-opt="apple-web">
+            <span class="style-opt-title">Apple Web</span>
+            <span class="style-opt-sub">网页极简</span>
+          </button>
+          <button type="button" class="state-btn style-opt-btn" data-style-opt="liquid-glass">
+            <span class="style-opt-title">Liquid Glass</span>
+            <span class="style-opt-sub">iOS 27 液态玻璃</span>
+          </button>
         </div>
       </div>
+
+      <!-- iOS 27 Liquid Glass Optics Studio (shown when Liquid Glass is active) -->
+      <div class="lg-settings-panel hidden" id="lg-settings-panel">
+        <div class="lg-studio-header">
+          <span class="lg-studio-title">光学渲染参数</span>
+          <button type="button" class="lg-preset-pill lg-preset-reset" id="lg-btn-reset">恢复默认</button>
+        </div>
+        <div class="lg-preset-bar">
+          <button type="button" class="lg-preset-pill active" data-lg-preset="ios27">iOS 27 默认</button>
+          <button type="button" class="lg-preset-pill" data-lg-preset="clear">清透模式</button>
+          <button type="button" class="lg-preset-pill" data-lg-preset="prism">高折射棱镜</button>
+        </div>
+
+        <div class="lg-preview-grid">
+          <div class="lg-preview-stage" id="lg-preview-stage" aria-label="实时液态玻璃折射预览（可拖动）">
+            <div class="lg-preview-content" id="lg-preview-content">
+              <img class="lg-preview-bg" id="lg-preview-bg" alt="" />
+              <div class="lg-preview-stripes"></div>
+              <div class="lg-preview-caption">
+                <strong>Liquid Glass</strong>
+                <span>拖动体验实时折射</span>
+              </div>
+            </div>
+            <div class="lg-preview-outline" id="lg-preview-outline"></div>
+          </div>
+          <div class="lg-map-card">
+            <canvas class="lg-displacement-map" id="lg-displacement-map" aria-label="Displacement map preview"></canvas>
+            <div class="lg-map-label">
+              <span>Displacement map</span>
+              <span>R,G 折射 · B 高光</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg-sliders-grid" id="lg-sliders-grid">
+          <!-- Populated by liquid-glass-theme.js -->
+        </div>
+      </div>
+
       <div class="form-group">
         <label>明暗主题</label>
         <div class="state-segmented" style="grid-template-columns:repeat(3,1fr);" id="theme-switcher">
@@ -562,6 +611,6 @@
   <script src="/static/js/api.js?v=3.1"></script>
   <script src="/static/js/clock.js?v=3.0"></script>
   <script src="/static/js/dashboard.js?v=3.2"></script>
-  <script src="/static/js/auth.js?v=3.2"></script>
+  <script src="/static/js/auth.js?v=3.3"></script>
 </body>
 </html>

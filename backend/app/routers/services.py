@@ -107,8 +107,8 @@ def _render_notes_app(service: Service, identity: CurrentIdentity) -> str:
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.4" />
-  <script src="/static/js/appearance.js?v=1"></script>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.5" />
+  <script src="/static/js/appearance.js?v=2"></script>
   <style>
     .notes-head {{
       display: flex;
@@ -580,8 +580,8 @@ def _render_speedtest_app(service: Service, identity: CurrentIdentity) -> str:
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.4" />
-  <script src="/static/js/appearance.js?v=1"></script>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.5" />
+  <script src="/static/js/appearance.js?v=2"></script>
   <style>
     .st-subtitle {{
       font-size: 0.86rem;
@@ -982,8 +982,8 @@ def builtin_mini_app(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>{service.name} — Pi 5</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3.4" />
-  <script src="/static/js/appearance.js?v=1"></script>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.5" />
+  <script src="/static/js/appearance.js?v=2"></script>
 </head>
 <body>
   <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
