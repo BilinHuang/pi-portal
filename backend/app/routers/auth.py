@@ -73,6 +73,10 @@ class _AuthRateLimiter:
 _auth_limiter = _AuthRateLimiter()
 
 
+def _is_native_client(request: Request) -> bool:
+    return (request.headers.get("X-Portal-Client") or "").strip().lower() == "native"
+
+
 def _is_secure_cookie(request: Request) -> bool:
     if COOKIE_SECURE:
         return True
@@ -280,6 +284,7 @@ def register_account(
         ai_daily_limit=new_user.ai_daily_limit,
         ai_used_today=new_user.ai_used_today,
         ai_rpm_limit=new_user.ai_rpm_limit,
+        session_token=token if _is_native_client(request) else None,
     )
 
 
@@ -378,6 +383,7 @@ def login(
         ai_daily_limit=getattr(user, "ai_daily_limit", 50),
         ai_used_today=getattr(user, "ai_used_today", 0),
         ai_rpm_limit=getattr(user, "ai_rpm_limit", 10),
+        session_token=token if _is_native_client(request) else None,
     )
 
 
@@ -402,6 +408,7 @@ def activate_code(
 
     user_id = identity.user.id if identity.user else None
     guest_token = identity.guest_token
+    signed_guest: str | None = None
 
     if not user_id and not guest_token:
         guest_token = generate_guest_token()
@@ -414,6 +421,8 @@ def activate_code(
             secure=_is_secure_cookie(request),
             samesite="lax",
         )
+    elif not user_id and guest_token and _is_native_client(request):
+        signed_guest = create_signed_token({"guest_token": guest_token})
 
     existing_query = db.query(PermissionGrant).filter(
         PermissionGrant.source_code == ac.code
@@ -458,6 +467,7 @@ def activate_code(
         unlocked_tiers=_ordered_tiers(identity.unlocked_tiers),
         unlocked_services=sorted(identity.unlocked_services),
         remaining_uses=remaining,
+        guest_token=signed_guest if _is_native_client(request) else None,
     )
 
 

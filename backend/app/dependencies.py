@@ -79,19 +79,40 @@ def expand_tier_grant(grant_tier_str: Optional[str]) -> Set[str]:
     return result
 
 
+def _extract_session_token(request: Request) -> Optional[str]:
+    """Read signed session token from Authorization Bearer, X-Session-Token header, or cookie."""
+    auth_header = (request.headers.get("Authorization") or "").strip()
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header[7:].strip()
+        if token:
+            return token
+    header_token = (request.headers.get("X-Session-Token") or "").strip()
+    if header_token:
+        return header_token
+    return request.cookies.get(SESSION_COOKIE_NAME)
+
+
+def _extract_guest_token(request: Request) -> Optional[str]:
+    """Read signed guest activation token from X-Guest-Token header or cookie."""
+    header_token = (request.headers.get("X-Guest-Token") or "").strip()
+    if header_token:
+        return header_token
+    return request.cookies.get(GUEST_COOKIE_NAME)
+
+
 def get_current_identity(
     request: Request, db: Session = Depends(get_db)
 ) -> CurrentIdentity:
-    """Resolve current user or guest session and compute all unlocked tiers and services."""
+    """Resolve current user or guest session (via Header Token or Cookie) and compute unlocked permissions."""
     identity = CurrentIdentity(
         unlocked_tiers=set(DEFAULT_PUBLIC_TIERS),
         unlocked_services=set(),
         client_ip=extract_client_ip(request),
     )
 
-    session_cookie = request.cookies.get(SESSION_COOKIE_NAME)
-    if session_cookie:
-        payload = verify_signed_token(session_cookie)
+    session_token = _extract_session_token(request)
+    if session_token:
+        payload = verify_signed_token(session_token)
         if payload and "user_id" in payload:
             user = db.query(User).filter(User.id == payload["user_id"]).first()
             if user:
@@ -112,7 +133,7 @@ def get_current_identity(
                         if g.unlocked_service_slug:
                             identity.unlocked_services.add(g.unlocked_service_slug)
 
-    guest_cookie = request.cookies.get(GUEST_COOKIE_NAME)
+    guest_cookie = _extract_guest_token(request)
     if guest_cookie:
         payload = verify_signed_token(guest_cookie)
         if payload and "guest_token" in payload:

@@ -64,6 +64,7 @@ class ActivateCodeResponse(BaseModel):
     unlocked_tiers: List[str]
     unlocked_services: List[str]
     remaining_uses: Optional[int] = None
+    guest_token: Optional[str] = None
 
 
 class AuthStatusResponse(BaseModel):
@@ -78,6 +79,8 @@ class AuthStatusResponse(BaseModel):
     ai_daily_limit: Optional[int] = 50
     ai_used_today: Optional[int] = 0
     ai_rpm_limit: Optional[int] = 10
+    session_token: Optional[str] = None
+    guest_token: Optional[str] = None
 
 
 class ServiceCardSchema(BaseModel):
