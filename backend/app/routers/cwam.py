@@ -1,4 +1,6 @@
 """Private CWAM observations, configurable check cadence, and on-demand check under the watcher profile lock."""
+from __future__ import annotations
+
 import json
 import os
 import subprocess
@@ -12,11 +14,13 @@ from sqlalchemy.orm import Session
 from ..config import BASE_DIR, DATA_DIR
 from ..database import get_db
 from ..dependencies import ensure_service_access, get_current_identity
+from ..services.scheduler import portal_scheduler
 from scripts.myplan_watcher.cadence import (
     MAX_INTERVAL_MINUTES,
     MIN_INTERVAL_MINUTES,
     connect,
     get_interval_minutes,
+    next_run_at,
     set_interval_minutes,
 )
 
@@ -58,6 +62,7 @@ def refresh(x_cwam_refresh: str = Header(default="")):
         raise HTTPException(409, "已有检查正在运行")
     if run.returncode:
         raise HTTPException(502, "本次抓取或推送失败")
+    portal_scheduler.reschedule("cwam")
     return {"ok": True}
 
 
@@ -65,17 +70,33 @@ class CadenceSettings(BaseModel):
     interval_minutes: int = Field(..., ge=MIN_INTERVAL_MINUTES, le=MAX_INTERVAL_MINUTES)
 
 
+def _next_run_iso() -> str | None:
+    dt = next_run_at()
+    return dt.isoformat(timespec="seconds") if dt else None
+
+
 @router.get("/settings")
-def read_settings():
+def read_settings(response: Response):
+    response.headers["Cache-Control"] = "no-store"
     with closing(connect()) as db:
-        return {"interval_minutes": get_interval_minutes(db)}
+        interval = get_interval_minutes(db)
+    return {
+        "interval_minutes": interval,
+        "next_run_at": _next_run_iso(),
+        "scheduler": portal_scheduler.get_job_status("cwam"),
+    }
 
 
 @router.put("/settings")
 def update_settings(body: CadenceSettings):
     with closing(connect()) as db:
         saved = set_interval_minutes(body.interval_minutes, db)
-    return {"ok": True, "interval_minutes": saved}
+    portal_scheduler.reschedule("cwam")
+    return {
+        "ok": True,
+        "interval_minutes": saved,
+        "next_run_at": _next_run_iso(),
+    }
 
 
 class Window(BaseModel):
@@ -102,4 +123,5 @@ def save_window(window: Window, window_id: int = None):
             db.execute("INSERT INTO windows(term,start,end,enabled) VALUES(?,?,?,?)", values)
         elif not db.execute("UPDATE windows SET term=?,start=?,end=?,enabled=? WHERE id=?", (*values, window_id)).rowcount:
             raise HTTPException(404, "窗口不存在")
-    return {"ok": True}
+    portal_scheduler.reschedule("cwam")
+    return {"ok": True, "next_run_at": _next_run_iso()}

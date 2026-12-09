@@ -143,7 +143,7 @@ cwamEl("refresh").onclick = async function () {
   try {
     const r = await fetch("/api/v1/cwam/refresh", {method: "POST", headers: {"X-Cwam-Refresh": "1"}});
     cwamEl("status").textContent = r.ok ? "检查完成" : (await r.json()).detail;
-    await loadCwam();
+    await Promise.all([loadCwam(), loadSettings()]);
   } catch {
     cwamEl("status").textContent = "请求失败";
   } finally {
@@ -154,10 +154,11 @@ cwamEl("refresh").onclick = async function () {
 /* ---------- Cadence frequency ---------- */
 let savedIntervalMinutes = 60;
 
-function updateCadenceFootnote(minutes) {
+function updateCadenceFootnote(minutes, nextRunAt) {
   const note = document.getElementById("cadence-footnote");
   if (note) {
-    note.textContent = `悉尼时间 · 起止日均包含在内 · 启用期间${formatIntervalLabel(minutes)}`;
+    const nextText = nextRunAt ? ` · 下次自动检查 ${cwamTime(nextRunAt)}` : " · 当前无启用窗口";
+    note.textContent = `悉尼时间 · 起止日均包含在内 · 启用期间${formatIntervalLabel(minutes)}${nextText}`;
   }
 }
 
@@ -171,7 +172,7 @@ async function loadSettings() {
   if (!res.ok) return;
   const data = await res.json();
   savedIntervalMinutes = Number(data.interval_minutes) || 60;
-  updateCadenceFootnote(savedIntervalMinutes);
+  updateCadenceFootnote(savedIntervalMinutes, data.next_run_at);
 
   const presetValues = [...sel.options].map(o => o.value).filter(v => v !== "custom");
   if (presetValues.includes(String(savedIntervalMinutes))) {
@@ -223,7 +224,7 @@ function initSettingsHandlers() {
       if (!res.ok) throw Error("频率保存失败");
       const out = await res.json();
       savedIntervalMinutes = out.interval_minutes;
-      updateCadenceFootnote(savedIntervalMinutes);
+      updateCadenceFootnote(savedIntervalMinutes, out.next_run_at);
       saveBtn.classList.add("hidden");
       status.textContent = `检查频率已更新：${formatIntervalLabel(savedIntervalMinutes)}`;
     } catch (err) {
@@ -397,6 +398,8 @@ function editWindow(row = {term: "", start: "", end: "", enabled: true}) {
         method: row.id ? "PUT" : "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
       });
       if (!res.ok) throw Error("保存失败，请检查日期和权限");
+      const out = await res.json();
+      updateCadenceFootnote(savedIntervalMinutes, out.next_run_at);
       status.textContent = "窗口已保存";
       await loadWindows();
     } catch (err) {

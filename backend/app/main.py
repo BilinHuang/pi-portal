@@ -1,19 +1,39 @@
 """FastAPI Main Application Entrypoint for Pi Stealth Portal."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from scripts.myplan_watcher.cadence import next_run_at as cwam_next_run_at
+
 from .apps.registry import get_app_routers
 from .config import FRONTEND_DIR
 from .database import Base, engine, ensure_schema_migrations
 from .routers import admin, ai, auth, cwam, native, notes, notify, reader, relay, services, speedtest, studio, widgets
+from .services.scheduler import portal_scheduler
 
 # Create tables and apply schema migrations automatically on startup
 Base.metadata.create_all(bind=engine)
 ensure_schema_migrations()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    portal_scheduler.register(
+        name="cwam",
+        unit="myplan-watcher.service",
+        compute_next_run=cwam_next_run_at,
+    )
+    portal_scheduler.start()
+    try:
+        yield
+    finally:
+        await portal_scheduler.stop()
+
 
 app = FastAPI(
     title="Pi Stealth Portal",
@@ -21,6 +41,7 @@ app = FastAPI(
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
+    lifespan=lifespan,
 )
 
 app.include_router(cwam.router)
