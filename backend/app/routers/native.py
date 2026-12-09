@@ -209,6 +209,7 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
                 "thumb": "/api/photos/{id}/thumb",
                 "preview": "/api/photos/{id}/preview",
                 "original": "/api/photos/{id}/original",
+                "live_video": "/api/photos/{id}/live-video",
                 "upload": "/api/photos/upload",
                 "item": "/api/photos/{id}",
                 "scan": "/api/photos/scan",
@@ -234,6 +235,159 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
             },
             "config": {
                 "categories": ["家常菜", "汤羹", "主食", "快手菜", "甜品"],
+            },
+        }
+
+    if slug == "mac-ai-assistant":
+        return {
+            **base,
+            "template": "local_llm_chat",
+            "endpoints": {
+                "status": "/api/mac-ai/status",
+                "config": "/api/mac-ai/config",
+                "chat": "/api/mac-ai/chat",
+            },
+            "config": {
+                "input_placeholder": "输入消息发送到本地模型…",
+                "can_configure": identity.is_admin,
+            },
+        }
+
+    if slug == "smart-home-hub":
+        return {
+            **base,
+            "template": "iot_hub",
+            "endpoints": {
+                "state": "/api/smarthome/state",
+                "probe": "/api/smarthome/lan/probe",
+                "lan": "/api/smarthome/lan",
+                "lan_item": "/api/smarthome/lan/{id}",
+                "lan_wol": "/api/smarthome/lan/{id}/wol",
+            },
+            "config": {
+                "can_manage": identity.is_admin,
+            },
+        }
+
+    if slug == "mac-video-transcode":
+        return {
+            **base,
+            "template": "job_queue_worker",
+            "endpoints": {
+                "state": "/api/transcode/state",
+                "config": "/api/transcode/config",
+                "jobs": "/api/transcode/jobs",
+                "job_item": "/api/transcode/jobs/{id}",
+                "job_download": "/api/transcode/jobs/{id}/download",
+                "upload": "/api/transcode/upload",
+                "photo_sync_trigger": "/api/transcode/photo-sync/trigger",
+            },
+            "config": {
+                "can_configure": identity.is_admin,
+            },
+        }
+
+    if slug == "gitea-git":
+        return {
+            **base,
+            "template": "git_mirror_console",
+            "endpoints": {
+                "state": "/api/git/state",
+                "config": "/api/git/config",
+                "mirrors": "/api/git/mirrors",
+                "mirror_sync": "/api/git/mirrors/{id}/sync",
+                "mirror_item": "/api/git/mirrors/{id}",
+            },
+            "config": {
+                "can_manage": identity.is_admin,
+            },
+        }
+
+    if slug == "vaultwarden":
+        return {
+            **base,
+            "template": "vault_console",
+            "endpoints": {
+                "state": "/api/vault/state",
+                "config": "/api/vault/config",
+                "hardening": "/api/vault/hardening",
+                "backup": "/api/vault/backup",
+            },
+            "config": {
+                "can_manage": identity.is_admin,
+            },
+        }
+
+    if slug == "wireguard-panel":
+        return {
+            **base,
+            "template": "tunnel_proxy_console",
+            "endpoints": {
+                "overview": "/api/tunnel/overview",
+                "routes": "/api/tunnel/routes",
+                "route_item": "/api/tunnel/routes/{id}",
+                "cf_config": "/api/tunnel/cf/config",
+                "cf_sync": "/api/tunnel/cf/sync",
+                "cf_push": "/api/tunnel/cf/push",
+                "proxy": "/api/tunnel/proxy",
+                "proxy_config": "/api/tunnel/proxy/config",
+                "direct_start": "/api/tunnel/proxy/direct/start",
+                "direct_stop": "/api/tunnel/proxy/direct/stop",
+                "rotate_credentials": "/api/tunnel/proxy/rotate-credentials",
+                "rotate_token": "/api/tunnel/proxy/rotate-token",
+                "export_units": "/api/tunnel/proxy/export-units",
+            },
+            "config": {
+                "can_manage": identity.is_admin,
+            },
+        }
+
+    if slug == "pi-power-console":
+        return {
+            **base,
+            "template": "power_console",
+            "endpoints": {
+                "state": "/api/pi-power/state",
+                "global": "/api/pi-power/global",
+                "service_item": "/api/pi-power/services/{id}",
+                "service_units": "/api/pi-power/services/{id}/units",
+                "generate_units": "/api/pi-power/generate-units",
+                "wake": "/api/pi-power/wake/{id}",
+            },
+            "config": {
+                "idle_presets": ["5m", "10m", "15m", "30m", "1h"],
+            },
+        }
+
+    if slug == "midnight-cinema":
+        return {
+            **base,
+            "template": "video_library",
+            "endpoints": {
+                "library": "/api/cinema/library",
+                "stream": "/api/cinema/stream",
+                "subtitle": "/api/cinema/subtitle",
+                "progress": "/api/cinema/progress",
+            },
+            "config": {
+                "search_placeholder": "搜索影片或分类",
+            },
+        }
+
+    if slug == "secret-archive":
+        return {
+            **base,
+            "template": "file_vault",
+            "endpoints": {
+                "browse": "/api/archive/browse",
+                "preview": "/api/archive/preview",
+                "file": "/api/archive/file",
+                "folder": "/api/archive/folder",
+                "upload": "/api/archive/upload",
+                "tags": "/api/archive/tags",
+            },
+            "config": {
+                "search_placeholder": "搜索文件名、标签或正文",
             },
         }
 

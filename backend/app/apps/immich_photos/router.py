@@ -34,17 +34,24 @@ PHOTOS_ROOT = Path(os.getenv("PORTAL_PHOTOS_DIR", str(APP_DATA_DIR / "uploads"))
 THUMBS_DIR = APP_DATA_DIR / "thumbs"
 PREVIEWS_DIR = APP_DATA_DIR / "previews"
 PHOTOS_DB = APP_DATA_DIR / "photos.db"
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic", ".dng"}
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic", ".heif", ".dng"}
 VIDEO_EXTS = {".mov", ".mp4"}
 MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 
 try:
     from PIL import Image, ImageOps  # type: ignore
     HAS_PIL = True
+    try:
+        import pillow_heif  # type: ignore
+        pillow_heif.register_heif_opener()
+        HAS_HEIF = True
+    except Exception:
+        HAS_HEIF = False
 except Exception:
     HAS_PIL = False
+    HAS_HEIF = False
 
 
 def _require_access(identity: CurrentIdentity, db: Session) -> None:
@@ -239,26 +246,111 @@ def _upsert_fts(conn: sqlite3.Connection, row: Dict[str, Any]) -> None:
     )
 
 
+def _parse_iso_timestamp(raw: Optional[str]) -> Optional[float]:
+    """Parse an ISO-8601 timestamp string into a POSIX epoch float."""
+    if not raw or not raw.strip():
+        return None
+    s = raw.strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        return None
+
+
+def _normalize_exif_dt(raw_dt: Any, offset: Any = None) -> str:
+    """Convert EXIF 'YYYY:MM:DD HH:MM:SS' (+ optional offset like '+11:00') to ISO-8601."""
+    if not isinstance(raw_dt, str):
+        return ""
+    cleaned = raw_dt.strip().rstrip("\x00")
+    if len(cleaned) < 10:
+        return ""
+    iso = cleaned.replace(":", "-", 2).replace(" ", "T", 1)
+    if isinstance(offset, str):
+        off = offset.strip().rstrip("\x00")
+        if re.match(r"^[+-]\d{2}:\d{2}$", off) and not re.search(r"([+-]\d{2}:\d{2}|Z)$", iso):
+            iso += off
+    return iso
+
+
+def _dms_to_decimal(dms: Any, ref: Any) -> Optional[float]:
+    try:
+        if not dms or len(dms) != 3:
+            return None
+        deg = float(dms[0])
+        mins = float(dms[1])
+        secs = float(dms[2])
+        val = deg + mins / 60.0 + secs / 3600.0
+        ref_s = str(ref or "").strip().upper()
+        if ref_s in ("S", "W"):
+            val = -abs(val)
+        return round(val, 6)
+    except Exception:
+        return None
+
+
 def _extract_exif_meta(path: Path) -> Dict[str, str]:
-    taken = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat(timespec="seconds")
+    """Extract DateTimeOriginal (from ExifIFD), GPS, and camera model across JPG/HEIC/WebP/PNG."""
+    fallback_taken = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat(timespec="seconds")
+    taken = ""
     camera = ""
-    if HAS_PIL and path.suffix.lower() in {".jpg", ".jpeg", ".webp"}:
+    gps = ""
+    ext = path.suffix.lower()
+    can_open = HAS_PIL and (
+        ext in {".jpg", ".jpeg", ".webp", ".png", ".avif"}
+        or (HAS_HEIF and ext in {".heic", ".heif"})
+    )
+    if can_open:
         try:
             with Image.open(path) as img:
                 exif = img.getexif()
-                raw_dt = exif.get(36867) or exif.get(306)
-                if isinstance(raw_dt, str) and len(raw_dt) >= 10:
-                    taken = raw_dt.replace(":", "-", 2).replace(" ", "T")
-                make = str(exif.get(271) or "").strip()
-                model = str(exif.get(272) or "").strip()
-                camera = f"{make} {model}".strip()
+                if exif:
+                    exif_ifd = {}
+                    try:
+                        exif_ifd = exif.get_ifd(0x8769) or {}
+                    except Exception:
+                        exif_ifd = {}
+                    raw_dt = (
+                        exif_ifd.get(36867)  # DateTimeOriginal
+                        or exif_ifd.get(36868)  # DateTimeDigitized
+                        or exif.get(36867)
+                        or exif.get(306)  # DateTime
+                    )
+                    offset = exif_ifd.get(36881) or exif_ifd.get(36880)
+                    taken = _normalize_exif_dt(raw_dt, offset)
+                    make = str(exif.get(271) or "").strip().rstrip("\x00")
+                    model = str(exif.get(272) or "").strip().rstrip("\x00")
+                    if model and make and model.lower().startswith(make.lower()):
+                        camera = model
+                    else:
+                        camera = f"{make} {model}".strip()
+                    try:
+                        gps_ifd = exif.get_ifd(0x8825) or {}
+                        lat = _dms_to_decimal(gps_ifd.get(2), gps_ifd.get(1))
+                        lon = _dms_to_decimal(gps_ifd.get(4), gps_ifd.get(3))
+                        if lat is not None and lon is not None:
+                            gps = f"{lat}, {lon}"
+                    except Exception:
+                        pass
         except Exception:
             pass
-    return {"taken_at": taken, "camera_model": camera}
+    return {
+        "taken_at": taken or fallback_taken,
+        "has_exif_date": "1" if taken else "",
+        "camera_model": camera,
+        "gps": gps,
+    }
 
 
 def _generate_webp(src: Path, dest: Path, max_dim: int, quality: int = 78) -> bool:
-    if not HAS_PIL or src.suffix.lower() in {".heic", ".dng"}:
+    ext = src.suffix.lower()
+    if not HAS_PIL or ext == ".dng":
+        return False
+    if ext in {".heic", ".heif"} and not HAS_HEIF:
         return False
     try:
         with Image.open(src) as img:
@@ -273,7 +365,7 @@ def _generate_webp(src: Path, dest: Path, max_dim: int, quality: int = 78) -> bo
         return False
 
 
-def _scan_local_directory() -> int:
+def _scan_local_directory(refresh_meta: bool = False) -> int:
     conn = _get_conn()
     root = PHOTOS_ROOT.resolve()
     files = [p for p in root.rglob("*") if p.is_file() and not p.name.startswith(".")]
@@ -285,15 +377,46 @@ def _scan_local_directory() -> int:
             continue
         rel = str(p.relative_to(root)).replace("\\", "/")
         pid = hashlib.sha1(f"pi5:{rel}".encode("utf-8")).hexdigest()[:16]
-        exists = conn.execute("SELECT photo_id FROM photos WHERE photo_id = ?", (pid,)).fetchone()
-        if exists:
+        existing = conn.execute("SELECT * FROM photos WHERE photo_id = ?", (pid,)).fetchone()
+        live_vid = videos_by_stem.get((p.parent, p.stem.lower()))
+        live_vid_str = str(live_vid) if live_vid else ""
+        if existing and not refresh_meta:
+            if live_vid_str and not existing["live_video_path"]:
+                conn.execute("UPDATE photos SET live_video_path = ? WHERE photo_id = ?", (live_vid_str, pid))
             continue
+
         meta = _extract_exif_meta(p)
         parts = p.relative_to(root).parts
         album = parts[0] if len(parts) > 1 else "默认"
-        live_vid = videos_by_stem.get((p.parent, p.stem.lower()))
         thumb_file = THUMBS_DIR / f"{pid}.webp"
-        thumb_path = str(thumb_file) if _generate_webp(p, thumb_file, 380, 76) else ""
+        thumb_path = str(thumb_file) if (thumb_file.is_file() or _generate_webp(p, thumb_file, 380, 76)) else ""
+        if existing:
+            new_taken = meta["taken_at"] if meta["has_exif_date"] else (existing["taken_at"] or meta["taken_at"])
+            new_gps = meta["gps"] or existing["gps"]
+            new_cam = meta["camera_model"] or existing["camera_model"]
+            row = dict(existing)
+            row.update({
+                "taken_at": new_taken,
+                "gps": new_gps,
+                "camera_model": new_cam,
+                "live_video_path": live_vid_str or existing["live_video_path"],
+                "thumb_path": thumb_path or existing["thumb_path"],
+                "size_bytes": p.stat().st_size,
+                "indexed_at": now,
+            })
+            conn.execute(
+                """
+                UPDATE photos
+                SET taken_at = :taken_at, gps = :gps, camera_model = :camera_model,
+                    live_video_path = :live_video_path, thumb_path = :thumb_path,
+                    size_bytes = :size_bytes, indexed_at = :indexed_at
+                WHERE photo_id = :photo_id
+                """,
+                row,
+            )
+            _upsert_fts(conn, row)
+            continue
+
         row = {
             "photo_id": pid,
             "orig_path": str(p),
@@ -302,9 +425,9 @@ def _scan_local_directory() -> int:
             "album": album,
             "storage_node": "pi5",
             "taken_at": meta["taken_at"],
-            "gps": "",
+            "gps": meta["gps"],
             "camera_model": meta["camera_model"],
-            "live_video_path": str(live_vid) if live_vid else "",
+            "live_video_path": live_vid_str,
             "ocr_text": "",
             "ai_caption": "",
             "ai_tags": "",
@@ -441,12 +564,13 @@ def list_photos(
 
 @router.post("/scan")
 def rescan_local_photos(
+    refresh_meta: bool = Query(default=False),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
     _require_access(identity, db)
-    added = _scan_local_directory()
-    return {"ok": True, "added": added}
+    added = _scan_local_directory(refresh_meta=refresh_meta)
+    return {"ok": True, "added": added, "refreshed": refresh_meta, "heif_supported": HAS_HEIF}
 
 
 @router.post("/delta-sync")
@@ -522,6 +646,8 @@ async def upload_photo(
     request: Request,
     filename: str = Query(..., min_length=1),
     album: str = Query(default="默认"),
+    taken_at: Optional[str] = Query(default=None),
+    gps: Optional[str] = Query(default=None),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ):
@@ -540,16 +666,57 @@ async def upload_photo(
     if dest.exists():
         dest = dest_dir / f"{Path(safe_name).stem}_{uuid.uuid4().hex[:6]}{ext}"
 
-    # Streamed raw byte write — enforces 50 MB cap without buffering entire file in RAM
+    # Streamed raw byte write — enforces 100 MB cap without buffering entire file in RAM
     await stream_request_to_file(
         request,
         dest,
         max_bytes=MAX_UPLOAD_BYTES,
         empty_detail="文件内容为空",
-        too_large_detail="单文件不能超过 50 MB",
+        too_large_detail="单文件不能超过 100 MB",
     )
+
+    # Preserve client-supplied original timestamp on filesystem mtime as fallback
+    client_ts = _parse_iso_timestamp(taken_at)
+    if client_ts is not None:
+        try:
+            os.utime(dest, (client_ts, client_ts))
+        except Exception:
+            pass
+
     _scan_local_directory()
-    return {"ok": True, "filename": dest.name}
+
+    # Backfill client-supplied taken_at (when EXIF lacked it) and GPS if provided
+    resolved_taken_at = ""
+    photo_id = ""
+    if ext in IMAGE_EXTS:
+        rel = str(dest.resolve().relative_to(PHOTOS_ROOT.resolve())).replace("\\", "/")
+        photo_id = hashlib.sha1(f"pi5:{rel}".encode("utf-8")).hexdigest()[:16]
+        meta = _extract_exif_meta(dest)
+        conn = _get_conn()
+        try:
+            row = conn.execute("SELECT * FROM photos WHERE photo_id = ?", (photo_id,)).fetchone()
+            if row:
+                updates: Dict[str, Any] = {}
+                if not meta["has_exif_date"] and taken_at and client_ts is not None:
+                    updates["taken_at"] = taken_at.strip()
+                if not row["gps"] and gps and gps.strip():
+                    updates["gps"] = gps.strip()
+                if updates:
+                    merged = dict(row)
+                    merged.update(updates)
+                    conn.execute(
+                        "UPDATE photos SET taken_at = :taken_at, gps = :gps WHERE photo_id = :photo_id",
+                        merged,
+                    )
+                    _upsert_fts(conn, merged)
+                    conn.commit()
+                    resolved_taken_at = merged["taken_at"]
+                else:
+                    resolved_taken_at = row["taken_at"]
+        finally:
+            conn.close()
+
+    return {"ok": True, "photo_id": photo_id, "filename": dest.name, "taken_at": resolved_taken_at}
 
 
 def _get_photo_row(photo_id: str) -> sqlite3.Row:
@@ -624,6 +791,28 @@ def get_photo_original(
     if download:
         headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded_name}"
     return FileResponse(str(orig), headers=headers)
+
+
+@router.get("/{photo_id}/live-video")
+def get_photo_live_video(
+    photo_id: str,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+):
+    """Stream paired Live Photo .mov directly so native iOS clients can reconstruct a Live Photo via PhotoKit."""
+    _require_access(identity, db)
+    row = _get_photo_row(photo_id)
+    if not row["live_video_path"]:
+        raise HTTPException(status_code=404, detail="该照片无配对实况视频")
+    live = _resolve_allowed_media_path(row["live_video_path"], row["storage_node"], VIDEO_EXTS, require_exists=True)
+    if not live:
+        raise HTTPException(status_code=503, detail=f"实况视频所在节点 ({row['storage_node']}) 当前离线")
+    encoded_name = urllib.parse.quote(live.name)
+    return FileResponse(
+        str(live),
+        media_type="video/quicktime" if live.suffix.lower() == ".mov" else "video/mp4",
+        headers={"Content-Disposition": f"inline; filename*=UTF-8''{encoded_name}"},
+    )
 
 
 @router.get("/{photo_id}/bundle")

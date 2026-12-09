@@ -195,6 +195,55 @@ class NativeApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(r_studio.json()["template"], "stream_workspace")
             self.assertEqual(len(r_studio.json()["config"]["modes"]), 3)
 
+    async def test_all_remaining_app_descriptors_mapped(self):
+        expected_templates = {
+            "mac-ai-assistant": ("local_llm_chat", "6+"),
+            "smart-home-hub": ("iot_hub", "6+"),
+            "mac-video-transcode": ("job_queue_worker", "12+"),
+            "gitea-git": ("git_mirror_console", "12+"),
+            "vaultwarden": ("vault_console", "15+"),
+            "wireguard-panel": ("tunnel_proxy_console", "15+"),
+            "pi-power-console": ("power_console", "15+"),
+            "midnight-cinema": ("video_library", "18+"),
+            "secret-archive": ("file_vault", "18+"),
+        }
+        with self.session() as db:
+            for idx, (slug, (_, tier)) in enumerate(expected_templates.items(), start=10):
+                db.add(
+                    Service(
+                        slug=slug,
+                        name=slug,
+                        description=slug,
+                        icon="🔧",
+                        tier=tier,
+                        target_url=f"/apps/{slug}",
+                        status="active",
+                        is_enabled=True,
+                        sort_order=idx,
+                    )
+                )
+            db.commit()
+
+        # Unauthenticated caller gets Stealth 404 for elevated services
+        for slug in ("vaultwarden", "wireguard-panel", "midnight-cinema", "secret-archive"):
+            r_unauth = await self.api.get(f"/api/native/descriptor/{slug}")
+            self.assertEqual(r_unauth.status_code, 404)
+
+        # Admin gets all 9 native descriptors
+        r_login = await self.api.post(
+            "/api/auth/login",
+            headers={"X-Portal-Client": "native"},
+            json={"username": "admin", "password": "secret123"},
+        )
+        token = r_login.json()["session_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        for slug, (tpl, _) in expected_templates.items():
+            resp = await self.api.get(f"/api/native/descriptor/{slug}", headers=headers)
+            self.assertEqual(resp.status_code, 200, msg=slug)
+            body = resp.json()
+            self.assertEqual(body["template"], tpl, msg=slug)
+            self.assertTrue(len(body["endpoints"]) >= 3, msg=slug)
+
 
 if __name__ == "__main__":
     unittest.main()
