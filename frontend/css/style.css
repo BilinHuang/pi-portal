@@ -122,6 +122,19 @@
   --shadow-card: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
+@font-face {
+  font-family: "PortalCJKFallback";
+  src: local("PingFang SC"),
+    local("PingFangSC-Regular"),
+    local("Heiti SC"),
+    local("STHeiti"),
+    local("Hiragino Sans GB"),
+    local("Microsoft YaHei"),
+    local("Noto Sans CJK SC"),
+    url("/static/fonts/cjk-fallback.otf") format("opentype");
+  font-display: swap;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -131,8 +144,10 @@
 body {
   background: var(--bg-base);
   color: var(--text-main);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
-    "Hiragino Sans GB", "Helvetica Neue", "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "PingFang SC", "Heiti SC", "STHeiti", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Helvetica Neue", "Segoe UI", "PortalCJKFallback",
+    sans-serif;
   font-size: 15px;
   line-height: 1.47;
   letter-spacing: -0.01em;
@@ -168,7 +183,7 @@ button {
 .app-shell {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 0 1.5rem 3rem;
+  padding: 0 1.5rem calc(3rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* ---------- Navigation bar ---------- */
@@ -181,7 +196,7 @@ button {
   justify-content: space-between;
   gap: 1rem;
   margin: 0 -1.5rem 1.5rem;
-  padding: 0.9rem 1.5rem;
+  padding: calc(0.9rem + env(safe-area-inset-top, 0px)) 1.5rem 0.9rem;
   background: var(--bg-nav);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
@@ -1789,6 +1804,101 @@ textarea {
     padding: 0.42rem 0.7rem;
   }
   .cal-pop { left: 0.5rem; right: 0.5rem; width: auto; }
+}
+
+/* Vector SVG Icon System & Dropdown Divider */
+.dropdown-divider {
+  height: 0.5px;
+  background: var(--separator);
+  margin: 0.25rem 0.4rem;
+}
+
+.service-icon {
+  color: var(--accent);
+}
+
+.service-icon .portal-svg-icon {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+.portal-monogram-icon {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.svc-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.svc-inline-icon .portal-svg-icon {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.svc-table-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.btn-icon-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+}
+
+.btn-icon-sm svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.modal-close svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.page-nav {
+  padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+}
+
+:root[data-style="apple-web"] .page-nav {
+  padding-top: calc(0.65rem + env(safe-area-inset-top, 0px));
+}
+
+.modal-backdrop {
+  padding: calc(1rem + env(safe-area-inset-top, 0px)) 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.modal-card {
+  max-height: calc(100vh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 600px) {
+  .top-nav {
+    padding: calc(0.65rem + env(safe-area-inset-top, 0px)) 1rem 0.65rem;
+  }
 }
 
 .hidden {

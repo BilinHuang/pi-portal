@@ -24,3 +24,4 @@ novels/*
 .env.*
 !.env.example
 /data/myplan_watcher/
+frontend/fonts/

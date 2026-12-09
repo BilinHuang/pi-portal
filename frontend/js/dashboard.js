@@ -101,7 +101,7 @@ const Dashboard = {
         <div class="switch-item">
           <div class="switch-item-top">
             <span class="switch-item-name">
-              <span>${this.escapeHtml(svc.icon)}</span>
+              <span class="svc-inline-icon">${this.renderIcon(svc.icon, svc.slug)}</span>
               <span>${this.escapeHtml(svc.name)}</span>
             </span>
             <div class="switch-item-controls">
@@ -119,16 +119,18 @@ const Dashboard = {
               </select>
               <button
                 type="button"
-                class="btn-action"
+                class="btn-action btn-icon-sm"
                 title="在当前分类内前移"
+                aria-label="前移"
                 onclick="Dashboard.setServicePlacement(${svc.id}, { direction: 'up' })"
-              >↑</button>
+              >${this.uiIcon("up")}</button>
               <button
                 type="button"
-                class="btn-action"
+                class="btn-action btn-icon-sm"
                 title="在当前分类内后移"
+                aria-label="后移"
                 onclick="Dashboard.setServicePlacement(${svc.id}, { direction: 'down' })"
-              >↓</button>
+              >${this.uiIcon("down")}</button>
             </div>
           </div>
           <div class="state-segmented">
@@ -239,7 +241,7 @@ const Dashboard = {
 
     return `
       <a class="service-card ${unavailableClass}" ${hrefAttr}>
-        <div class="service-icon">${this.escapeHtml(svc.icon)}</div>
+        <div class="service-icon">${this.renderIcon(svc.icon, svc.slug)}</div>
         <div class="service-info">
           <div class="service-title-row">
             <span class="service-name">${this.escapeHtml(svc.name)}</span>
@@ -251,6 +253,132 @@ const Dashboard = {
         </div>
       </a>
     `;
+  },
+
+  uiIcon(kind) {
+    if (kind === "up") {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>`;
+    }
+    if (kind === "down") {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m18 13-6 6-6-6"/></svg>`;
+    }
+    if (kind === "close") {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+    }
+    return "";
+  },
+
+  /**
+   * Renders crisp Apple SF-Symbol-inspired vector SVG icons so icons render
+   * identically across desktop browsers, mobile Safari, WKWebView, and Xcode Previews
+   * without relying on platform Emoji font availability.
+   */
+  renderIcon(rawIcon, slug) {
+    const SVG_PATHS = {
+      clipboard: `<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 4.5v1H9v-1Z"/><path d="M9 10h6M9 14h6M9 18h4"/>`,
+      gauge: `<path d="M12 15.5a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z"/><path d="m13.3 12.5 3.7-3.7"/><path d="M4.8 18.2a9 9 0 1 1 14.4 0"/>`,
+      sparkles: `<path d="m12 3 1.9 4.8L18.7 9.7l-4.8 1.9L12 16.4l-1.9-4.8-4.8-1.9 4.8-1.9L12 3Z"/><path d="m18.5 15.5.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z"/><path d="m5.5 15 .7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7.7-1.6Z"/>`,
+      home: `<path d="m3 10.5 9-7.5 9 7.5"/><path d="M5.5 9v10.2a1.3 1.3 0 0 0 1.3 1.3h10.4a1.3 1.3 0 0 0 1.3-1.3V9"/><path d="M9.8 20.5v-5.8h4.4v5.8"/>`,
+      chip: `<rect x="6.5" y="6.5" width="11" height="11" rx="2.2"/><rect x="9.5" y="9.5" width="5" height="5" rx="0.8"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/>`,
+      recipes: `<path d="M4.5 11.5h15v3.2a5.8 5.8 0 0 1-5.8 5.8h-3.4a5.8 5.8 0 0 1-5.8-5.8v-3.2Z"/><path d="M3 11.5h18"/><path d="M8.5 7.5c0-1.2.9-1.8.9-3M12 7.5c0-1.2.9-1.8.9-3M15.5 7.5c0-1.2.9-1.8.9-3"/>`,
+      music: `<path d="M9 18V6.2l10-2v11.8"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>`,
+      photos: `<rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><circle cx="8.8" cy="9.5" r="1.6"/><path d="m4.2 17 5.2-5 3.6 3.5 2.7-2.6 4.1 4.1"/>`,
+      chart: `<path d="M4 19.5h16"/><path d="m5.5 15.5 4.2-4.2 3.2 2.8 5.6-6.1"/><path d="M14.8 8h3.7v3.7"/>`,
+      code: `<circle cx="6.5" cy="6.5" r="2"/><circle cx="6.5" cy="17.5" r="2"/><circle cx="17.5" cy="8.5" r="2"/><path d="M6.5 8.5v7"/><path d="M17.5 10.5c0 3.5-3 4.5-7 4.5H6.5"/>`,
+      film: `<rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><path d="M7.5 4.5v15M16.5 4.5v15M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/>`,
+      vault: `<path d="M12 3.2 5 6.3v5.4c0 4.6 3 7.9 7 9.1 4-1.2 7-4.5 7-9.1V6.3l-7-3.1Z"/><circle cx="12" cy="11.2" r="1.6"/><path d="M12 12.8v2.7"/>`,
+      tunnel: `<circle cx="10.5" cy="11.5" r="7"/><path d="M3.6 11.5h13.8M10.5 4.6c2 2.1 2 11.7 0 13.8M10.5 4.6c-2 2.1-2 11.7 0 13.8"/><path d="M17.5 13.2 14.3 14.6v2.5c0 2.1 1.4 3.6 3.2 4.2 1.8-.6 3.2-2.1 3.2-4.2v-2.5l-3.2-1.4Z"/>`,
+      bolt: `<path d="M13.2 3 5.8 13.2h5.5L10.8 21l7.4-10.2h-5.5L13.2 3Z"/>`,
+      pen: `<path d="M12 19.5h7.5"/><path d="M16.2 4.3a2.1 2.1 0 0 1 3 3L8 18.5l-4 1 1-4L16.2 4.3Z"/>`,
+      book: `<path d="M12 6.2C10.2 5 7.4 4.6 4.5 5v13.2c2.9-.4 5.7 0 7.5 1.3 1.8-1.3 4.6-1.7 7.5-1.3V5c-2.9-.4-5.7 0-7.5 1.2Z"/><path d="M12 6.2v13.3"/>`,
+      cinema: `<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m10.2 9.3 5.3 2.7-5.3 2.7V9.3Z"/>`,
+      archive: `<rect x="3.5" y="4.5" width="17" height="4.5" rx="1.4"/><path d="M5 9v9.2a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8V9"/><path d="M10 13h4"/>`,
+      grid: `<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>`,
+    };
+
+    const SLUG_MAP = {
+      "pi-status-note": "clipboard",
+      "speedtest-node": "gauge",
+      "gemini-relay": "sparkles",
+      "smart-home-hub": "home",
+      "mac-ai-assistant": "chip",
+      "family-recipes": "recipes",
+      "music-stream": "music",
+      "immich-photos": "photos",
+      cwam: "chart",
+      "gitea-git": "code",
+      "mac-video-transcode": "film",
+      vaultwarden: "vault",
+      "wireguard-panel": "tunnel",
+      "pi-power-console": "bolt",
+      "story-studio": "pen",
+      "novel-reader": "book",
+      "midnight-cinema": "cinema",
+      "secret-archive": "archive",
+    };
+
+    const cleanIcon = String(rawIcon || "").replace(/\uFE0F/g, "").trim();
+    const EMOJI_MAP = {
+      "📋": "clipboard",
+      "📝": "clipboard",
+      "🚀": "gauge",
+      "📡": "gauge",
+      "✨": "sparkles",
+      "🤖": "sparkles",
+      "💬": "sparkles",
+      "🏡": "home",
+      "🏠": "home",
+      "🧠": "chip",
+      "🖥️": "chip",
+      "🍲": "recipes",
+      "🍳": "recipes",
+      "🎵": "music",
+      "🎧": "music",
+      "🖼️": "photos",
+      "📷": "photos",
+      "📈": "chart",
+      "📊": "chart",
+      "🦊": "code",
+      "💻": "code",
+      "🎞️": "film",
+      "🎞": "film",
+      "🔐": "vault",
+      "🔒": "vault",
+      "🔑": "vault",
+      "🛡️": "tunnel",
+      "🛡": "tunnel",
+      "🌐": "tunnel",
+      "☁️": "tunnel",
+      "⚡": "bolt",
+      "🔌": "bolt",
+      "✍️": "pen",
+      "✍": "pen",
+      "✒️": "pen",
+      "📖": "book",
+      "📚": "book",
+      "🎬": "cinema",
+      "📺": "cinema",
+      "🗄️": "archive",
+      "🗄": "archive",
+      "📁": "archive",
+    };
+
+    const key =
+      EMOJI_MAP[rawIcon] ||
+      EMOJI_MAP[cleanIcon] ||
+      SLUG_MAP[slug] ||
+      (SVG_PATHS[cleanIcon] ? cleanIcon : null);
+
+    if (key && SVG_PATHS[key]) {
+      return `<svg class="portal-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG_PATHS[key]}</svg>`;
+    }
+
+    // If user entered a plain ASCII/CJK short monogram (no surrogate/emoji range), show monogram; otherwise clean app-grid SVG
+    if (cleanIcon && cleanIcon.length <= 2 && /^[\u0021-\u007E\u4E00-\u9FFF]+$/.test(cleanIcon)) {
+      return `<span class="portal-monogram-icon">${this.escapeHtml(cleanIcon)}</span>`;
+    }
+
+    return `<svg class="portal-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG_PATHS.grid}</svg>`;
   },
 
   notifyUnavailable(name, statusLabel) {

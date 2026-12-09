@@ -39,7 +39,60 @@ app.include_router(admin.router)
 for _app_router in get_app_routers():
     app.include_router(_app_router)
 
+def _ensure_cjk_fallback_font() -> None:
+    """Provision standalone CJK fallback font under /static/fonts for sandboxed WebViews."""
+    target = FRONTEND_DIR / "fonts" / "cjk-fallback.otf"
+    if target.exists() or not FRONTEND_DIR.exists():
+        return
+    import pathlib
+    import shutil
+    import struct
+
+    candidates = [
+        pathlib.Path("/System/Library/Fonts/Hiragino Sans GB.ttc"),
+        pathlib.Path("/System/Library/Fonts/STHeiti Medium.ttc"),
+        pathlib.Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+        pathlib.Path("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"),
+        pathlib.Path("/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"),
+        pathlib.Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf"),
+    ]
+    for src in candidates:
+        if not src.exists():
+            continue
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if src.suffix.lower() in (".ttf", ".otf"):
+                shutil.copyfile(src, target)
+                return
+            data = src.read_bytes()
+            if data[:4] != b"ttcf":
+                continue
+            face0 = struct.unpack_from(">I", data, 12)[0]
+            ver, num, sr, es, rs = struct.unpack_from(">4sHHHH", data, face0)
+            cur = 12 + num * 16
+            recs, blobs = [], []
+            for i in range(num):
+                t_tag, csum, off, length = struct.unpack_from(">4sIII", data, face0 + 12 + i * 16)
+                blob = bytearray(data[off : off + length])
+                if t_tag == b"head":
+                    blob[8:12] = b"\x00\x00\x00\x00"
+                padded = bytes(blob) + (b"\x00" * ((4 - (length % 4)) % 4))
+                recs.append((t_tag, csum, cur, length))
+                blobs.append(padded)
+                cur += len(padded)
+            out = bytearray(struct.pack(">4sHHHH", ver, num, sr, es, rs))
+            for r in recs:
+                out += struct.pack(">4sIII", *r)
+            for b in blobs:
+                out += b
+            target.write_bytes(out)
+            return
+        except Exception:
+            continue
+
+
 if FRONTEND_DIR.exists():
+    _ensure_cjk_fallback_font()
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
 
@@ -47,7 +100,7 @@ NOT_FOUND_HTML = """<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>404 Not Found</title>
   <style>
     :root {

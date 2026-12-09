@@ -111,6 +111,19 @@ document.addEventListener("DOMContentLoaded", () => {
     openModal("modal-appearance");
   });
 
+  // Seamless iOS App borderless WebShell bridge (shown only inside Portal iOS WKWebView)
+  if (window.webkit?.messageHandlers?.portalNative) {
+    document.getElementById("ios-shell-menu-group")?.classList.remove("hidden");
+    document.getElementById("menu-item-ios-native")?.addEventListener("click", () => {
+      closeDropdown();
+      window.webkit.messageHandlers.portalNative.postMessage({ action: "switchNative" });
+    });
+    document.getElementById("menu-item-ios-settings")?.addEventListener("click", () => {
+      closeDropdown();
+      window.webkit.messageHandlers.portalNative.postMessage({ action: "openSettings" });
+    });
+  }
+
   document.querySelectorAll("[data-style-opt]").forEach((btn) => {
     btn.addEventListener("click", () => {
       localStorage.setItem("pi_portal_style", btn.dataset.styleOpt);
@@ -531,7 +544,7 @@ async function loadAdminData() {
                 <span>[${Dashboard.escapeHtml(inv.user_tag)}]</span>
                 ${stateBadge}
                 <button class="btn-action" onclick="copyText('${Dashboard.escapeHtml(inv.code)}')">复制</button>
-                <button class="btn-action destructive" aria-label="删除" onclick="removeInvite(${inv.id})">✕</button>
+                <button class="btn-action btn-icon-sm destructive" aria-label="删除" onclick="removeInvite(${inv.id})">${Dashboard.uiIcon("close")}</button>
               </div>
             `;
           })
@@ -621,7 +634,7 @@ async function loadAdminData() {
           </td>
           <td>
             <div class="row-actions">
-              <button class="btn-action" title="前移" onclick="Dashboard.setServicePlacement(${s.id}, { direction: 'up' })">↑</button>
+              <button class="btn-action btn-icon-sm" title="前移" aria-label="前移" onclick="Dashboard.setServicePlacement(${s.id}, { direction: 'up' })">${Dashboard.uiIcon("up")}</button>
               <input
                 type="number"
                 value="${s.sort_order}"
@@ -630,10 +643,10 @@ async function loadAdminData() {
                 onchange="Dashboard.setServicePlacement(${s.id}, { sort_order: parseInt(this.value, 10) || 0 })"
                 class="cell-num"
               />
-              <button class="btn-action" title="后移" onclick="Dashboard.setServicePlacement(${s.id}, { direction: 'down' })">↓</button>
+              <button class="btn-action btn-icon-sm" title="后移" aria-label="后移" onclick="Dashboard.setServicePlacement(${s.id}, { direction: 'down' })">${Dashboard.uiIcon("down")}</button>
             </div>
           </td>
-          <td>${Dashboard.escapeHtml(s.icon)} ${Dashboard.escapeHtml(s.name)}</td>
+          <td><span class="svc-table-cell"><span class="svc-inline-icon">${Dashboard.renderIcon(s.icon, s.slug)}</span><span>${Dashboard.escapeHtml(s.name)}</span></span></td>
           <td><code>${Dashboard.escapeHtml(s.slug)}</code></td>
           <td>
             <select
