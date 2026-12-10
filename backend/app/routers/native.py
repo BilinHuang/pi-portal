@@ -23,6 +23,32 @@ from ..models import Service
 
 router = APIRouter(prefix="/api/native", tags=["native"])
 
+# Server-side SF Symbol mapping so the iOS binary never hardcodes hidden service slugs.
+SLUG_SF_SYMBOLS: Dict[str, str] = {
+    "pi-status-note": "list.clipboard.fill",
+    "speedtest-node": "gauge.with.dots.needle.67percent",
+    "gemini-relay": "sparkles",
+    "smart-home-hub": "house.fill",
+    "mac-ai-assistant": "cpu.fill",
+    "family-recipes": "fork.knife",
+    "music-stream": "music.note.list",
+    "immich-photos": "photo.on.rectangle.angled",
+    "cwam": "chart.line.uptrend.xyaxis",
+    "gitea-git": "chevron.left.forwardslash.chevron.right",
+    "mac-video-transcode": "film.stack",
+    "vaultwarden": "lock.shield.fill",
+    "wireguard-panel": "network.badge.shield.half.filled",
+    "pi-power-console": "bolt.fill",
+    "story-studio": "pencil.and.scribble",
+    "novel-reader": "book.pages.fill",
+    "midnight-cinema": "play.tv.fill",
+    "secret-archive": "archivebox.fill",
+}
+
+
+def sf_symbol_for_slug(slug: str) -> str | None:
+    return SLUG_SF_SYMBOLS.get(slug)
+
 
 def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, Any]:
     """Assemble a generic native UI template descriptor for an authorized service."""
@@ -32,6 +58,7 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
         "title": service.name,
         "subtitle": service.description,
         "icon": service.icon,
+        "sf_symbol": sf_symbol_for_slug(service.slug),
         "web_url": service.target_url,
     }
 
@@ -197,6 +224,10 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
                 "refresh_header_value": "1",
                 "metric_label": "CWAM",
                 "cadence_unit": "分钟",
+                "timezone": "Australia/Sydney",
+                "timezone_label": "悉尼时间",
+                "window_term_placeholder": "学期（如 26T3）",
+                "window_footer_hint": "轻点可修改学期与起止日期。",
             },
         }
 
@@ -217,6 +248,7 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
             "config": {
                 "supports_upload": True,
                 "supports_delete": identity.is_admin,
+                "web_fallback": True,
             },
         }
 
@@ -235,6 +267,7 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
             },
             "config": {
                 "categories": ["家常菜", "汤羹", "主食", "快手菜", "甜品"],
+                "web_fallback": True,
             },
         }
 
@@ -284,6 +317,9 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
             },
             "config": {
                 "can_configure": identity.is_admin,
+                "default_preset": "mov_hevc_vt",
+                "copy_command_toast": "已复制转码命令",
+                "web_fallback": True,
             },
         }
 
@@ -339,6 +375,7 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
             },
             "config": {
                 "can_manage": identity.is_admin,
+                "web_fallback": True,
             },
         }
 
@@ -371,6 +408,7 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
             },
             "config": {
                 "search_placeholder": "搜索影片或分类",
+                "web_fallback": True,
             },
         }
 
@@ -388,6 +426,7 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
             },
             "config": {
                 "search_placeholder": "搜索文件名、标签或正文",
+                "web_fallback": True,
             },
         }
 

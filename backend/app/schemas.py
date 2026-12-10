@@ -89,6 +89,7 @@ class ServiceCardSchema(BaseModel):
     name: str
     description: str
     icon: str
+    sf_symbol: Optional[str] = None
     status: str
     status_label: str
     status_badge_class: str

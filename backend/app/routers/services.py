@@ -16,6 +16,7 @@ from ..dependencies import (
 )
 from ..models import Service
 from ..schemas import DashboardServicesResponse, ServiceCardSchema, TierGroupSchema
+from .native import sf_symbol_for_slug
 
 router = APIRouter(tags=["services"])
 
@@ -48,6 +49,7 @@ def list_visible_services(
                 name=svc.name,
                 description=svc.description,
                 icon=svc.icon,
+                sf_symbol=sf_symbol_for_slug(svc.slug),
                 status=raw_status,
                 status_label=s_meta["label"],
                 status_badge_class=s_meta["badge_class"],

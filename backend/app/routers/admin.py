@@ -31,6 +31,7 @@ from ..schemas import (
     UpdateServiceStatusRequest,
 )
 from ..security import hash_password
+from .native import sf_symbol_for_slug
 
 router = APIRouter(
     prefix="/api/admin",
@@ -456,6 +457,7 @@ def list_all_services_admin(db: Session = Depends(get_db)):
                 "name": s.name,
                 "description": s.description,
                 "icon": s.icon,
+                "sf_symbol": sf_symbol_for_slug(s.slug),
                 "tier": s.tier,
                 "category_label": t_meta["label"],
                 "status": raw_status,
