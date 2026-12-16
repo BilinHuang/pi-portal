@@ -175,6 +175,64 @@ curl -sS -H "X-Notify-Key: $NOTIFY_API_KEY" "$HUB/logs?page=1&page_size=10"
 .venv/bin/python -m unittest discover -s backend/tests -v
 ```
 
+## WxBot 控制与定时推送
+
+即时发送走上面的 `/api/v1/notify`。定时提醒走 `/api/tasks`，可在 Dashboard 用管理员会话操作，也可以从脚本调用。定时任务直接调用 Windows 微信机器人或 Bark，不走中枢的通道路由、冷却和日志。请通过任务列表查结果。
+
+### Token 存放与权限
+
+Pi 上在仓库根目录执行以下命令。已有配置会保留，升级时手动补齐缺少的变量。
+
+```bash
+cp -n backend/.env.example backend/.env
+chmod 600 backend/.env
+.venv/bin/python -m pip install -r backend/requirements.txt
+```
+
+| 配置 | 存放位置与用途 |
+| --- | --- |
+| `BOT_API_TOKEN` | Pi 的 `backend/.env`、需要管理任务的脚本环境和 Windows 机器人服务端使用同一个值。持有者能读取和删除所有任务、创建任务及开关机器人。 |
+| `WIN_BOT_URL` | Pi 上填写机器人服务根地址，例如 `https://bot.example.com`，不附加 `/send`。 |
+| `BARK_DEVICE_KEY`、`BARK_BASE_URL` | Pi 上配置 Bark 设备密钥和服务地址，默认地址为 `https://api.day.app`。即时和定时推送共用。 |
+| `NOTIFY_API_KEY` | Pi 和即时推送脚本共享，独立于 `BOT_API_TOKEN`。 |
+| `WXPUSHER_APP_TOKEN`、`WXPUSHER_UID` | Pi 上配置即时推送的 WxPusher 凭据和接收人。 |
+| `WIN_WX_RELAY_URL`、`WIN_WX_RELAY_TOKEN` | 仅用于即时推送的 Windows 转发通道，填在 Pi 上，接收端校验对应令牌。 |
+
+分别用 `openssl rand -hex 32` 生成两个独立的 API 密钥。后端启动时读取明文 `backend/.env`，同名进程环境变量优先。该文件已被 Git 忽略。只在示例文件中保留占位符，别把真实值写进前端、URL、任务正文或 Git。调用端从密钥管理器注入所需变量即可。跨机器传输使用 HTTPS。轮换时同步更新相关服务和脚本，重启后端。
+
+`BOT_API_TOKEN` 留空时，Portal 只接受管理员会话，向 Windows 发请求也不会附带令牌。配置后，Pi 会向 `WIN_BOT_URL` 的所有接口发送同一个 Bearer 令牌，请确认目标可信。
+
+### 调用示例
+
+先在脚本环境中设置 `BOT_API_TOKEN`。以下示例查询状态、创建每天 09:00 的 Bark 提醒并列出任务。
+
+```bash
+API=http://127.0.0.1:8000/api
+AUTH="Authorization: Bearer ${BOT_API_TOKEN:?请先设置 BOT_API_TOKEN}"
+curl -sS -H "$AUTH" "$API/wxbot/status"
+curl -sS -H "$AUTH" -H 'Content-Type: application/json' "$API/tasks" \
+  -d '{"trigger_type":"cron","run_at":"0 9 * * *","content":"查看今日日程"}'
+curl -sS -H "$AUTH" "$API/tasks?limit=20"
+```
+
+一次性微信提醒请把时间换成未来时刻，并替换目标房间 ID。以下示例也展示了另一种鉴权头。
+
+```bash
+curl -sS -H "X-Bot-Token: $BOT_API_TOKEN" -H 'Content-Type: application/json' "$API/tasks" \
+  -d '{"trigger_type":"once","run_at":"2030-01-15T09:00:00+11:00","room_id":"YOUR_ROOM_ID","content":"会议还有十分钟开始","fallback_bark":true}'
+
+# 按需执行。用创建响应中的 id 替换 123，删除会同时移除记录并取消后续调度。
+# curl -sS -X DELETE -H "$AUTH" "$API/tasks/123"
+# 暂停机器人，恢复时改为 true
+# curl -sS -H "$AUTH" -H 'Content-Type: application/json' "$API/wxbot/toggle" -d '{"enabled":false}'
+```
+
+- 创建成功返回 HTTP 201。检查 `id` 和 `next_run_time`，创建成功只表示任务已保存。鉴权失败返回 401，时间格式错误返回 422。
+- `once` 接受 ISO 8601 时间。无时区时使用服务器本地时间。`cron` 为五段式（分、时、日、月、星期），星期一为 0。当前实现取注册时服务器的 UTC 偏移，跨悉尼夏令时切换后请核对下次执行时间。
+- 有 `room_id` 时先向 Windows 的 `POST /send` 发送 `room_id` 和 `content`，仅 HTTP 200 视为成功。超时（3 秒）、未配置或请求失败时默认改发 Bark，微信响应迟到可能导致两端都收到。省略或留空 `room_id` 时直接发 Bark。两种 Bark 投递成功都记为 `FALLBACK_BARK`。若关闭 `fallback_bark` 且没有房间，任务执行时会直接记为 `FAILED`。
+- Windows 还需实现 `GET /status` 和 `POST /control`（接收 `enabled` 布尔值）。上游不可用时，Portal 状态查询返回 `{"online":false}`，开关请求返回 503。
+- 任务正文和最近状态保存在 `data/dashboard.db`，状态包括 `PENDING`、`SENT_WECHAT`、`FALLBACK_BARK` 和 `FAILED`。重启会加载待执行的一次性任务和所有周期任务。调度器在进程内运行，建议只启动一个后端 worker，避免重复发送。
+
 ## 预置账号与激活码
 
 - **管理员账号**：`admin` / `admin123`（拥有全部权限与管理中心入口）
