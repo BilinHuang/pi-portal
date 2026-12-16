@@ -8,6 +8,7 @@ import threading
 import time
 from typing import Deque, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import or_, select, text, update
 from sqlalchemy.orm import Session
 
 from ..config import (
@@ -398,21 +399,99 @@ def activate_code(
     """Redeem an activation code for either a logged-in account or a guest session."""
     _auth_limiter.check("activate", identity.client_ip, limit=10, window_sec=300)
     code_str = payload.code.strip()
-    ac = (
-        db.query(ActivationCode)
-        .filter(ActivationCode.code == code_str, ActivationCode.is_active == True)
-        .first()
-    )
-    if not ac:
-        raise HTTPException(status_code=400, detail="激活码无效或已停用")
-
     user_id = identity.user.id if identity.user else None
     guest_token = identity.guest_token
     signed_guest: str | None = None
+    should_set_guest_cookie = False
 
     if not user_id and not guest_token:
         guest_token = generate_guest_token()
         signed_guest = create_signed_token({"guest_token": guest_token})
+        should_set_guest_cookie = True
+    elif not user_id and guest_token and _is_native_client(request):
+        signed_guest = create_signed_token({"guest_token": guest_token})
+
+    # End any read transaction opened by get_current_identity before acquiring a write lock.
+    db.rollback()
+    bind = db.get_bind()
+    is_sqlite = bind is not None and bind.dialect.name == "sqlite"
+
+    already_granted = False
+    grant_tier: str | None = None
+    grant_service_slug: str | None = None
+    max_uses = 0
+    used_count = 0
+
+    try:
+        if is_sqlite:
+            db.execute(text("BEGIN IMMEDIATE"))
+
+        ac_query = db.query(ActivationCode).filter(
+            ActivationCode.code == code_str,
+            ActivationCode.is_active == True,
+        )
+        if not is_sqlite:
+            ac_query = ac_query.with_for_update()
+        ac = ac_query.first()
+        if not ac:
+            raise HTTPException(status_code=400, detail="激活码无效或已停用")
+
+        ac_id = ac.id
+        ac_code = ac.code
+        grant_tier = ac.grant_tier
+        grant_service_slug = ac.grant_service_slug
+        max_uses = ac.max_uses
+        used_count = ac.used_count
+
+        existing_query = db.query(PermissionGrant).filter(
+            PermissionGrant.source_code == ac_code
+        )
+        if user_id:
+            existing = existing_query.filter(PermissionGrant.user_id == user_id).first()
+        else:
+            existing = existing_query.filter(
+                PermissionGrant.session_token == guest_token
+            ).first()
+
+        if existing:
+            already_granted = True
+            db.rollback()
+        else:
+            claim_stmt = (
+                update(ActivationCode)
+                .where(
+                    ActivationCode.id == ac_id,
+                    ActivationCode.is_active == True,
+                    or_(
+                        ActivationCode.max_uses == -1,
+                        ActivationCode.used_count < ActivationCode.max_uses,
+                    ),
+                )
+                .values(used_count=ActivationCode.used_count + 1)
+            )
+            claim_result = db.execute(claim_stmt)
+            if claim_result.rowcount != 1:
+                raise HTTPException(status_code=400, detail="该激活码已达到使用次数上限")
+
+            new_grant = PermissionGrant(
+                user_id=user_id,
+                session_token=None if user_id else guest_token,
+                unlocked_tier=grant_tier,
+                unlocked_service_slug=grant_service_slug,
+                source_code=ac_code,
+            )
+            db.add(new_grant)
+            used_count, max_uses = db.execute(
+                select(ActivationCode.used_count, ActivationCode.max_uses).where(
+                    ActivationCode.id == ac_id
+                )
+            ).one()
+            db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    if should_set_guest_cookie and signed_guest:
         response.set_cookie(
             key=GUEST_COOKIE_NAME,
             value=signed_guest,
@@ -421,44 +500,16 @@ def activate_code(
             secure=_is_secure_cookie(request),
             samesite="lax",
         )
-    elif not user_id and guest_token and _is_native_client(request):
-        signed_guest = create_signed_token({"guest_token": guest_token})
 
-    existing_query = db.query(PermissionGrant).filter(
-        PermissionGrant.source_code == ac.code
-    )
-    if user_id:
-        existing = existing_query.filter(PermissionGrant.user_id == user_id).first()
-    else:
-        existing = existing_query.filter(
-            PermissionGrant.session_token == guest_token
-        ).first()
+    if grant_tier:
+        identity.unlocked_tiers.update(expand_tier_grant(grant_tier))
+    if grant_service_slug:
+        identity.unlocked_services.add(grant_service_slug)
 
-    if not existing:
-        if ac.max_uses != -1 and ac.used_count >= ac.max_uses:
-            raise HTTPException(status_code=400, detail="该激活码已达到使用次数上限")
-
-        ac.used_count += 1
-
-        new_grant = PermissionGrant(
-            user_id=user_id,
-            session_token=None if user_id else guest_token,
-            unlocked_tier=ac.grant_tier,
-            unlocked_service_slug=ac.grant_service_slug,
-            source_code=ac.code,
-        )
-        db.add(new_grant)
-        db.commit()
-
-    if ac.grant_tier:
-        identity.unlocked_tiers.update(expand_tier_grant(ac.grant_tier))
-    if ac.grant_service_slug:
-        identity.unlocked_services.add(ac.grant_service_slug)
-
-    remaining = -1 if ac.max_uses == -1 else max(0, ac.max_uses - ac.used_count)
+    remaining = -1 if max_uses == -1 else max(0, max_uses - used_count)
 
     msg = "激活成功！已为你解锁对应隐藏功能区"
-    if existing:
+    if already_granted:
         msg = "当前会话已具备该激活码对应的服务权限"
 
     return ActivateCodeResponse(
