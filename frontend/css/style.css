@@ -2706,11 +2706,27 @@ textarea {
   gap: 0.55rem;
 }
 
+.wxbot-form-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  padding-bottom: 0.35rem;
+  border-bottom: 0.5px solid var(--separator);
+}
+
 .wxbot-form-row {
   display: grid;
   grid-template-columns: auto minmax(170px, 1fr) minmax(170px, 1fr);
   gap: 0.5rem;
   align-items: center;
+}
+
+.wxbot-form-row-top {
+  grid-template-columns: auto auto minmax(165px, 1fr) minmax(165px, 1fr);
 }
 
 .wxbot-form-row-bottom {
@@ -2719,7 +2735,8 @@ textarea {
 
 .wxbot-task-form input[type="text"],
 .wxbot-task-form input[type="datetime-local"],
-.wxbot-task-form select {
+.wxbot-task-form select,
+.wxbot-task-form textarea {
   width: 100%;
   background: var(--fill-soft);
   border: 1px solid transparent;
@@ -2728,13 +2745,47 @@ textarea {
   color: var(--text-main);
   font-size: 0.84rem;
   outline: none;
+  resize: vertical;
 }
 
 .wxbot-task-form input:focus,
-.wxbot-task-form select:focus {
+.wxbot-task-form select:focus,
+.wxbot-task-form textarea:focus {
   background: var(--bg-card);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.wxbot-ai-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.wxbot-ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.wxbot-ai-field label {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.wxbot-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.wxbot-form-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .wxbot-checkbox {
@@ -2768,17 +2819,34 @@ textarea {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.22rem;
+  gap: 0.24rem;
 }
 
 .wxbot-task-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.42rem;
   font-size: 0.76rem;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.wxbot-kind-pill {
+  padding: 0.06rem 0.46rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.wxbot-kind-ai {
+  color: #af52de;
+  background: rgba(175, 82, 222, 0.16);
+}
+
+.wxbot-kind-text {
+  color: var(--text-muted);
+  background: var(--fill-soft);
 }
 
 .wxbot-type-pill {
@@ -2795,6 +2863,12 @@ textarea {
   color: var(--text-main);
 }
 
+.wxbot-cron-raw {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.7rem;
+  color: var(--text-faint);
+}
+
 .wxbot-task-channel {
   color: var(--text-muted);
   word-break: break-all;
@@ -2804,12 +2878,27 @@ textarea {
   font-size: 0.88rem;
   color: var(--text-main);
   word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.wxbot-task-ai-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.85rem;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.wxbot-task-ai-meta strong {
+  font-weight: 600;
+  color: var(--text-main);
 }
 
 .wxbot-task-actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
   flex-shrink: 0;
 }
 
@@ -2850,13 +2939,15 @@ textarea {
   color: var(--text-muted);
 }
 
-@media (max-width: 680px) {
+@media (max-width: 720px) {
   .wxbot-panel {
     padding: 0.95rem 1rem;
     margin-bottom: 1.5rem;
   }
   .wxbot-form-row,
-  .wxbot-form-row-bottom {
+  .wxbot-form-row-top,
+  .wxbot-form-row-bottom,
+  .wxbot-ai-fields {
     grid-template-columns: 1fr;
   }
   .wxbot-task-row {
@@ -2864,7 +2955,7 @@ textarea {
     align-items: stretch;
   }
   .wxbot-task-actions {
-    justify-content: space-between;
+    justify-content: flex-end;
   }
 }
 

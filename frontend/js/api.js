@@ -220,6 +220,13 @@ const API = {
     });
   },
 
+  updateTask(taskId, payload) {
+    return this.request(`/api/tasks/${taskId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
   deleteTask(taskId) {
     return this.request(`/api/tasks/${taskId}`, {
       method: "DELETE",
