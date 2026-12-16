@@ -1,0 +1,2 @@
+# Browser E2E dependencies (install alongside backend/requirements.txt)
+playwright>=1.49.0,<2
