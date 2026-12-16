@@ -42,8 +42,43 @@ jobs:
         run: |
           echo "stage=${{ steps.dependencies.outcome != 'success' && '环境与依赖' || steps.syntax.outcome != 'success' && '语法检查' || '后端测试' }}" >> "$GITHUB_OUTPUT"
 
+  watcher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      count: ${{ steps.tests.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: scope
+        name: Select offline watcher tests
+        shell: bash
+        run: |
+          # PR checkout is the merge commit. Its first parent is the base.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- \
+            scripts/myplan_watcher backend .github/workflows scripts/pipeline_notify.py; then
+            echo "No watcher or backend changes" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.scope.outputs.run == 'true'
+        with:
+          python-version: '3.12'
+      - id: tests
+        if: steps.scope.outputs.run == 'true'
+        shell: bash
+        run: |
+          python -m pip install -r scripts/myplan_watcher/requirements.txt
+          python -m unittest discover -s scripts/myplan_watcher/tests -v 2>&1 | tee "$RUNNER_TEMP/watcher.log"
+          count=$(awk '/^Ran [0-9]+ tests? in / {n=$2} END {print n+0}' "$RUNNER_TEMP/watcher.log")
+          test "$count" -gt 0
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+
   notify:
-    needs: checks
+    needs: [checks, watcher]
     if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -56,11 +91,26 @@ jobs:
         env:
           BARK_DEVICE_KEY: ${{ secrets.BARK_DEVICE_KEY }}
           BARK_BASE_URL: ${{ vars.BARK_BASE_URL }}
-          RESULT: ${{ needs.checks.result }}
+          CORE: ${{ needs.checks.result }}
+          WATCHER: ${{ needs.watcher.result }}
+          WATCHER_COUNT: ${{ needs.watcher.outputs.count }}
           DETAIL: ${{ needs.checks.outputs.stage }}
           COUNT: ${{ needs.checks.outputs.count }}
         run: |
-          if [ "$RESULT" = success ]; then DETAIL="语法通过，运行了 $COUNT 项测试"; fi
+          RESULT=success
+          if [[ "$CORE" == failure || "$WATCHER" == failure ]]; then
+            RESULT=failure
+            if [[ "$CORE" != failure ]]; then DETAIL="Watcher"; fi
+            if [[ "$CORE" == failure && "$WATCHER" == failure ]]; then DETAIL="${DETAIL:-基础检查}、Watcher"; fi
+          elif [[ "$CORE" == cancelled || "$WATCHER" == cancelled ]]; then
+            RESULT=cancelled
+            DETAIL="基础检查 $CORE · Watcher $WATCHER"
+          elif [[ "$CORE" != success || "$WATCHER" != success || -z "$COUNT" || -z "$WATCHER_COUNT" ]]; then
+            RESULT=skipped
+            DETAIL="检查未完整执行"
+          else
+            DETAIL="后端 $COUNT 项 · Watcher $WATCHER_COUNT 项"
+          fi
           python3 scripts/pipeline_notify.py ci "$RESULT" "$GITHUB_SHA" "${DETAIL:-检查任务}" \
             --url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             || echo "::warning::Bark notification skipped or unconfirmed"
