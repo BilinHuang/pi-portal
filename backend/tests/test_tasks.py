@@ -1,0 +1,254 @@
+"""Unit and integration tests for APScheduler + SQLite scheduled tasks & 3s Bark fallback."""
+import asyncio
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import httpx
+from fastapi import FastAPI
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker
+
+from backend.app import config, database
+from backend.app.models import ScheduledTask, User
+from backend.app.routers import tasks
+from backend.app.security import create_signed_token
+from backend.app.services import wxbot as wxbot_service
+from backend.app.services.task_scheduler import TaskSchedulerService, job_id_for_task
+
+BOT_TOKEN = "test-tasks-secret"
+AUTH_HEADER = {"Authorization": f"Bearer {BOT_TOKEN}"}
+
+
+class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        db_path = Path(folder.name) / "dashboard.db"
+        self.engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+        self.addCleanup(self.engine.dispose)
+        event.listen(self.engine, "connect", database._set_sqlite_pragma)
+        database.Base.metadata.create_all(self.engine)
+        self.session = sessionmaker(bind=self.engine)
+
+        settings = patch.multiple(
+            config,
+            WIN_BOT_URL="http://winbot.test:8765",
+            BOT_API_TOKEN=BOT_TOKEN,
+            BARK_BASE_URL="https://bark.test",
+            BARK_DEVICE_KEY="bark-key-123",
+            BARK_SOUND="bell",
+        )
+        settings.start()
+        self.addCleanup(settings.stop)
+
+        self.http_handler = lambda _req: httpx.Response(200, json={"code": 200})
+
+        def make_client(timeout: float):
+            return httpx.AsyncClient(
+                transport=httpx.MockTransport(lambda req: self.http_handler(req)),
+                timeout=timeout,
+            )
+
+        self.scheduler = TaskSchedulerService(
+            session_factory=self.session,
+            http_client_factory=make_client,
+        )
+        self.scheduler.start()
+        self.addCleanup(self.scheduler.shutdown)
+
+        def test_db():
+            with self.session() as db:
+                yield db
+
+        self.app = FastAPI()
+        self.app.include_router(tasks.router)
+        self.app.dependency_overrides[database.get_db] = test_db
+        self.app.dependency_overrides[tasks.get_task_scheduler] = lambda: self.scheduler
+        self.api = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=self.app),
+            base_url="http://portal.test",
+        )
+
+    async def asyncTearDown(self):
+        await self.api.aclose()
+
+    async def test_auth_crud_and_validation(self):
+        future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat(timespec="seconds")
+        payload = {
+            "trigger_type": "once",
+            "run_at": future,
+            "room_id": "12345@chatroom",
+            "content": "记得吃晚饭",
+            "fallback_bark": True,
+        }
+
+        # Unauthorized
+        self.assertEqual((await self.api.get("/api/tasks")).status_code, 401)
+        self.assertEqual((await self.api.post("/api/tasks", json=payload)).status_code, 401)
+
+        # Create once task via BOT_API_TOKEN
+        res = await self.api.post("/api/tasks", headers=AUTH_HEADER, json=payload)
+        self.assertEqual(res.status_code, 201)
+        created = res.json()
+        self.assertEqual(created["status"], "PENDING")
+        self.assertIsNotNone(created["next_run_time"])
+
+        # Create cron task via Admin cookie
+        with self.session() as db:
+            admin = User(username="admin", password_hash="unused", role="admin")
+            db.add(admin)
+            db.commit()
+            self.api.cookies.set(config.SESSION_COOKIE_NAME, create_signed_token({"user_id": admin.id}))
+
+        cron_res = await self.api.post(
+            "/api/tasks",
+            json={
+                "trigger_type": "cron",
+                "run_at": "30 9 * * *",
+                "room_id": "family@chatroom",
+                "content": "早安提醒",
+            },
+        )
+        self.assertEqual(cron_res.status_code, 201)
+        cron_id = cron_res.json()["id"]
+
+        # Invalid cron / datetime -> 422
+        bad = await self.api.post(
+            "/api/tasks",
+            json={"trigger_type": "cron", "run_at": "not-a-cron", "content": "x"},
+        )
+        self.assertEqual(bad.status_code, 422)
+
+        # List tasks
+        listed = (await self.api.get("/api/tasks")).json()
+        self.assertEqual(listed["total"], 2)
+
+        # Delete removes from DB and APScheduler
+        del_res = await self.api.delete(f"/api/tasks/{cron_id}")
+        self.assertEqual(del_res.status_code, 200)
+        self.assertIsNone(self.scheduler.get_next_run_time(cron_id))
+        self.assertEqual((await self.api.delete(f"/api/tasks/{cron_id}")).status_code, 404)
+
+    async def test_restore_from_sqlite_after_restart(self):
+        future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
+        with self.session() as db:
+            pending_once = ScheduledTask(
+                trigger_type="once", run_at=future, room_id="r1", content="pending", status="PENDING"
+            )
+            done_once = ScheduledTask(
+                trigger_type="once", run_at=future, room_id="r1", content="done", status="SENT_WECHAT"
+            )
+            active_cron = ScheduledTask(
+                trigger_type="cron", run_at="0 8 * * *", room_id="r2", content="daily", status="SENT_WECHAT"
+            )
+            db.add_all([pending_once, done_once, active_cron])
+            db.commit()
+            ids = (pending_once.id, done_once.id, active_cron.id)
+
+        # Simulate process restart with a fresh TaskSchedulerService
+        fresh = TaskSchedulerService(session_factory=self.session)
+        restored = fresh.start()
+        try:
+            self.assertEqual(restored, 2)
+            self.assertIsNotNone(fresh._scheduler.get_job(job_id_for_task(ids[0])))
+            self.assertIsNone(fresh._scheduler.get_job(job_id_for_task(ids[1])))
+            self.assertIsNotNone(fresh._scheduler.get_job(job_id_for_task(ids[2])))
+        finally:
+            fresh.shutdown()
+
+    async def test_execute_wechat_success_marks_sent_wechat(self):
+        calls = []
+
+        def handler(request: httpx.Request):
+            calls.append((request.url.host, request.url.path, json.loads(request.content)))
+            return httpx.Response(200, json={"ok": True})
+
+        self.http_handler = handler
+        with self.session() as db:
+            task = ScheduledTask(
+                trigger_type="once",
+                run_at=datetime.now(timezone.utc).isoformat(),
+                room_id="wxid_group_1",
+                content="开会啦",
+                fallback_bark=True,
+                status="PENDING",
+            )
+            db.add(task)
+            db.commit()
+            task_id = task.id
+
+        status = await self.scheduler.execute_task(task_id)
+        self.assertEqual(status, "SENT_WECHAT")
+        self.assertEqual(
+            calls,
+            [("winbot.test", "/send", {"room_id": "wxid_group_1", "content": "开会啦"})],
+        )
+        with self.session() as db:
+            self.assertEqual(db.get(ScheduledTask, task_id).status, "SENT_WECHAT")
+
+    async def test_execute_fallback_to_bark_on_503_timeout_and_connect_error(self):
+        bark_bodies = []
+
+        # Case 1: HTTP 503 (Game Mode / paused)
+        def on_503(request: httpx.Request):
+            if request.url.host == "winbot.test":
+                return httpx.Response(503, json={"detail": "game_mode"})
+            bark_bodies.append(json.loads(request.content)["body"])
+            return httpx.Response(200, json={"code": 200})
+
+        self.http_handler = on_503
+        with self.session() as db:
+            t1 = ScheduledTask(
+                trigger_type="once", run_at=datetime.now(timezone.utc).isoformat(),
+                room_id="g1", content="游戏降级测试", fallback_bark=True, status="PENDING",
+            )
+            t2 = ScheduledTask(
+                trigger_type="once", run_at=datetime.now(timezone.utc).isoformat(),
+                room_id="g2", content="超时降级测试", fallback_bark=True, status="PENDING",
+            )
+            t3 = ScheduledTask(
+                trigger_type="once", run_at=datetime.now(timezone.utc).isoformat(),
+                room_id="g3", content="离线降级测试", fallback_bark=True, status="PENDING",
+            )
+            t4 = ScheduledTask(
+                trigger_type="once", run_at=datetime.now(timezone.utc).isoformat(),
+                room_id="", content="仅 Bark 测试", fallback_bark=True, status="PENDING",
+            )
+            db.add_all([t1, t2, t3, t4])
+            db.commit()
+            ids = [t1.id, t2.id, t3.id, t4.id]
+
+        self.assertEqual(await self.scheduler.execute_task(ids[0]), "FALLBACK_BARK")
+
+        # Case 2: Timeout (>3s, sped up in test to 0.05s)
+        async def on_timeout(request: httpx.Request):
+            if request.url.host == "winbot.test":
+                await asyncio.Event().wait()
+            bark_bodies.append(json.loads(request.content)["body"])
+            return httpx.Response(200, json={"code": 200})
+
+        self.http_handler = on_timeout
+        with patch.object(wxbot_service, "WXBOT_TIMEOUT_SECONDS", 0.05):
+            self.assertEqual(await self.scheduler.execute_task(ids[1]), "FALLBACK_BARK")
+
+        # Case 3: Connection refused
+        def on_refused(request: httpx.Request):
+            if request.url.host == "winbot.test":
+                raise httpx.ConnectError("refused")
+            bark_bodies.append(json.loads(request.content)["body"])
+            return httpx.Response(200, json={"code": 200})
+
+        self.http_handler = on_refused
+        self.assertEqual(await self.scheduler.execute_task(ids[2]), "FALLBACK_BARK")
+
+        # Case 4: Empty room_id -> direct Bark
+        self.assertEqual(await self.scheduler.execute_task(ids[3]), "FALLBACK_BARK")
+
+        self.assertEqual(bark_bodies, ["游戏降级测试", "超时降级测试", "离线降级测试", "仅 Bark 测试"])
+        with self.session() as db:
+            for tid in ids:
+                self.assertEqual(db.get(ScheduledTask, tid).status, "FALLBACK_BARK")

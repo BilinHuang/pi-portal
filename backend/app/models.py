@@ -147,3 +147,18 @@ class TunnelSetting(Base):
     key = Column(String(64), primary_key=True)
     value = Column(Text, nullable=False, default="{}")
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class ScheduledTask(Base):
+    """Persisted scheduled tasks executed by APScheduler with WeChat-first / Bark-fallback delivery."""
+
+    __tablename__ = "scheduled_tasks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    trigger_type = Column(String(16), nullable=False)  # 'once' | 'cron'
+    run_at = Column(String(64), nullable=False)
+    room_id = Column(String(128), nullable=True, default="")
+    content = Column(Text, nullable=False)
+    fallback_bark = Column(Boolean, nullable=False, default=True)
+    status = Column(String(32), nullable=False, default="PENDING", index=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)

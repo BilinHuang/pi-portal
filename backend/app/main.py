@@ -13,8 +13,9 @@ from scripts.myplan_watcher.cadence import next_run_at as cwam_next_run_at
 from .apps.registry import get_app_routers
 from .config import FRONTEND_DIR
 from .database import Base, engine, ensure_schema_migrations
-from .routers import admin, ai, auth, cwam, native, notes, notify, reader, relay, services, speedtest, studio, widgets, wxbot
+from .routers import admin, ai, auth, cwam, native, notes, notify, reader, relay, services, speedtest, studio, tasks, widgets, wxbot
 from .services.scheduler import portal_scheduler
+from .services.task_scheduler import task_scheduler
 
 # Create tables and apply schema migrations automatically on startup
 Base.metadata.create_all(bind=engine)
@@ -29,9 +30,11 @@ async def lifespan(_app: FastAPI):
         compute_next_run=cwam_next_run_at,
     )
     portal_scheduler.start()
+    task_scheduler.start()
     try:
         yield
     finally:
+        task_scheduler.shutdown()
         await portal_scheduler.stop()
 
 
@@ -52,6 +55,7 @@ app.include_router(notes.router)
 app.include_router(notify.router)
 app.include_router(widgets.router)
 app.include_router(wxbot.router)
+app.include_router(tasks.router)
 app.include_router(ai.router)
 app.include_router(studio.router)
 app.include_router(relay.router)
