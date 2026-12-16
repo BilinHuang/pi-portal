@@ -162,6 +162,8 @@ def can_view_service(identity: CurrentIdentity, service: Service) -> bool:
     """
     if identity.is_admin:
         return True
+    if service.slug == "wechat-archive":
+        return service.slug in identity.unlocked_services
     if service.tier in identity.unlocked_tiers:
         return True
     if service.slug in identity.unlocked_services:

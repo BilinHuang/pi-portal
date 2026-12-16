@@ -39,6 +39,7 @@ SLUG_SF_SYMBOLS: Dict[str, str] = {
     "vaultwarden": "lock.shield.fill",
     "wireguard-panel": "network.badge.shield.half.filled",
     "pi-power-console": "bolt.fill",
+    "wechat-archive": "bubble.left.and.bubble.right.fill",
     "wxbot-scheduler": "message.badge.waveform.fill",
     "story-studio": "pencil.and.scribble",
     "novel-reader": "book.pages.fill",
@@ -396,6 +397,11 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
                 "idle_presets": ["5m", "10m", "15m", "30m", "1h"],
             },
         }
+
+    if slug == "wechat-archive":
+        return {**base, "template": "wechat_archive",
+                "endpoints": {"chats": "/api/wechat/chats", "messages": "/api/wechat/messages"},
+                "config": {"web_fallback": True}}
 
     if slug == "wxbot-scheduler":
         return {

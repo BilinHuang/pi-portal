@@ -26,6 +26,7 @@ from . import (
     smart_home_hub,
     vaultwarden,
     wireguard_panel,
+    wechat_archive,
     wxbot_scheduler,
 )
 
@@ -58,6 +59,11 @@ class AppSpec:
 
 
 APP_REGISTRY: Tuple[AppSpec, ...] = (
+    AppSpec(
+        slug="wechat-archive", name="微信聊天记录", description="搜索、阅读和分享归档消息。",
+        icon="💬", tier="18+", status="active", sort_order=6, open_in_new_tab=False,
+        router=wechat_archive.router, render_page=wechat_archive.render_page,
+    ),
     AppSpec(
         slug="mac-ai-assistant",
         name="Mac 本地大模型",

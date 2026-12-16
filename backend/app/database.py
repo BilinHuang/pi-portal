@@ -129,6 +129,15 @@ def ensure_schema_migrations():
                 )
             )
 
+        if svc_rows:
+            conn.execute(text("""
+                INSERT INTO services (slug,name,description,icon,tier,target_url,
+                    open_in_new_tab,sort_order,status,is_enabled,created_at)
+                SELECT 'wechat-archive','微信聊天记录','搜索、阅读和分享归档消息。',
+                    '💬','18+','/apps/wechat-archive',0,6,'active',1,CURRENT_TIMESTAMP
+                WHERE NOT EXISTS (SELECT 1 FROM services WHERE slug='wechat-archive')
+            """))
+
         # 4. Ensure wxbot-scheduler service card exists on upgraded databases
         if svc_rows:
             existing_wxbot = conn.execute(

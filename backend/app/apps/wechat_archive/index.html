@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>微信聊天记录</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--bg:#f5f5f5;--side:#fafafa;--line:#0001;--muted:#828282;--mine:#95ec69;--active:#dedede;--green:#068c50}
+@media(prefers-color-scheme:dark){:root{--paper:#303030;--bg:#111;--side:#1b1b1b;--line:#fff2;--muted:#aaa;--mine:#75ce62;--active:#383838;--green:#40ca83}}
+*{box-sizing:border-box}
+body{margin:0;display:flex;height:100dvh;background:var(--bg);font:15px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+button,input,select{font:inherit;color:inherit;border:0;border-radius:7px;background:var(--line);padding:8px 11px;min-width:0}
+button,a{cursor:pointer}button:hover{filter:brightness(.92);background:var(--active)}
+button:disabled{opacity:.45;cursor:default}
+a{color:var(--green);text-decoration:none}
+nav{width:62px;background:#29292b;text-align:center;padding-top:22px}
+nav a{color:#bbb;font-size:13px}
+svg{display:block;width:31px;margin:36px auto;color:#07c160}
+aside,main{display:flex;flex-direction:column;min-width:0}
+aside{width:294px;background:var(--side);border-right:1px solid var(--line)}
+main{flex:1}
+header,footer,#filters,.tools{display:flex;align-items:center;gap:9px;padding:12px 18px;flex-wrap:wrap}
+header{min-height:66px;border-bottom:1px solid var(--line)}
+header b{flex:1;font-size:17px}
+header button,footer button{background:transparent;color:var(--green)}
+#list,#feed{overflow:auto;flex:1;overscroll-behavior:contain}
+#feed{padding:8px clamp(13px,3vw,42px) 24px;overflow-anchor:none}
+#find{margin:16px;background:var(--line)}
+.chat{width:100%;display:flex;text-align:left;padding:14px;gap:12px;border-radius:0;align-items:center;background:transparent}
+.chat.active{background:var(--active)}
+.chat div{min-width:0;flex:1}
+.chat b,.chat small,header b{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chat small{margin-top:6px}
+small,time,.hint{color:var(--muted);font-size:13px}
+time{float:right;font-size:11px;margin:2px 0 0 6px}
+.avatar{width:39px;height:39px;flex:none;display:grid;place-items:center;border-radius:8px;color:white;font-size:17px;background:#608a94}
+.chat .avatar{width:46px;height:46px}
+.row{display:flex;gap:12px;padding:9px 0;align-items:flex-start}
+.mine{flex-direction:row-reverse}
+.mine .avatar{background:#568661}
+.stack{max-width:min(72%,620px)}
+.stack small{display:block;margin-bottom:5px}
+.bubble{border-radius:7px;background:var(--paper);padding:10px 13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;position:relative;width:fit-content}
+.bubble:before{content:"";position:absolute;top:14px;left:-5px;background:inherit;width:10px;height:10px;transform:rotate(45deg)}
+.mine .bubble{background:var(--mine);color:#121912;margin-left:auto}
+.mine .bubble:before{left:auto;right:-5px}
+.mine small{text-align:right}
+.mine a{color:#175188}
+blockquote{padding:7px 10px;margin:5px 0;background:var(--line);color:var(--muted);border-radius:5px;overflow-wrap:anywhere;font-size:13px}
+.hint{text-align:center;padding:14px 0}
+img,video,audio{display:block;width:min(270px,100%);max-height:320px;object-fit:contain;border-radius:7px}
+img{cursor:zoom-in;width:auto;max-width:min(100%,250px);min-height:65px}
+#photo img{max-width:86vw;max-height:84dvh;cursor:zoom-out}
+.pick .row{cursor:pointer}
+.pick .row:after{content:"";border:1px solid var(--muted);border-radius:50%;width:20px;height:20px;flex:none;margin-top:9px}
+.pick .row.selected:after{content:"✓";background:#07c160;color:white;text-align:center;border-color:transparent}
+.selected{background:#07c16017}
+footer,#filters{border-top:1px solid var(--line)}
+#filters input{width:145px;flex:1;min-width:115px}
+#filters{font-size:14px}
+.primary,.primary:hover{background:#079d58;color:white}
+dialog{border:none;background:var(--paper);border-radius:15px;max-width:min(94vw,490px);padding:24px}
+dialog::backdrop{background:#0006}
+dialog label{display:block;margin:12px 0}
+dialog input:not([type=checkbox]){display:block;width:100%;margin-top:5px}
+#notice{position:fixed;bottom:12%;left:50%;transform:translateX(-50%);background:#333;color:white;padding:12px 20px;border-radius:9px;z-index:4}
+#back,[hidden],.public nav,.public aside,.public #actions,.public #back{display:none!important}
+.public main{max-width:780px;margin:auto;height:100%;width:100%}
+.public .row{flex-direction:row}
+.public .bubble{background:transparent;color:inherit;padding:0}
+.public .bubble:before{display:none}
+.public .row{border-bottom:1px solid var(--line);padding:17px 0}
+.public .stack{max-width:82%}
+@media(max-width:720px){
+nav{display:none}aside{width:100%}body:not(.reading) main,.reading aside{display:none}
+body.reading:not(.public) #back{display:inline!important}
+header{min-height:54px;padding:7px 10px;gap:3px}header button{padding:7px}
+#feed{font-size:16px}.stack{max-width:70%}#filters{padding:8px}footer{padding:6px;gap:1px}
+}
+</style>
+<nav><a href="/">门户</a><svg viewBox="0 0 32 32" fill="currentColor"><path d="M16 3C8 3 2 8 2 15c0 4 2 7 6 10l-1 5 6-3C33 30 37 3 16 3"/><g fill="#29292b"><circle cx="11" cy="14" r="2"/><circle cx="21" cy="14" r="2"/></g></svg></nav>
+<aside><header><a href="/">‹</a><b>聊天</b><button id="manage">我的分享</button></header><input placeholder="搜索会话" id="find"><div id="list"></div></aside>
+<main>
+<header><button id="back">‹ 返回</button><b id="title">微信聊天记录</b><div id="actions" hidden><button id="search">查找</button><button id="select">多选</button></div></header>
+<form id="filters" hidden>
+<input name="q" placeholder="消息或引用"><input name="sender" placeholder="发送人">
+<select name="kind"><option value="">全部类型</option><option value="text">文字</option><option value="image">图片</option><option value="voice">语音</option><option value="video">视频</option><option value="link">链接</option><option value="file">文件</option></select>
+<input name="from" type="date" aria-label="起始日期"><input name="to" type="date" aria-label="截止日期">
+<button class="primary">搜索</button><button type="reset">重置</button></form>
+<div id="feed"></div>
+<footer hidden><span id="count"></span><button id="all">选已加载</button><button id="matches">选全部结果</button><button id="range">选两条之间</button><button id="share" class="primary">分享</button></footer>
+</main>
+<dialog id="box"></dialog><dialog id="photo"></dialog><div id="notice" hidden></div>
+<script>
+const $=s=>document.querySelector(s), feed=$('#feed'),box=$('#box'),filters=$('#filters')
+const shared=location.pathname.startsWith('/wx-share/')
+const base='/api/wechat'+(shared?'/s/'+location.pathname.split('/').pop():'')
+const el=(tag,text,cls)=>{let n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+const date=t=>new Date(t*1000).toLocaleString('zh-CN',{hour12:false,year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+let timer
+function warn(s){const n=$('#notice');n.textContent=s;n.hidden=false;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,3800)}
+async function api(path,body,method=body?'POST':'GET'){
+ const r=await fetch(base+path,{method,body:JSON.stringify(body),headers:{'Content-Type':'application/json'},cache:'no-store'})
+ if(!r.ok)throw Error(r.status===404?'记录不存在、访问次数已用完或链接已失效':(await r.json()).detail||'加载失败')
+ return r.json()
+}
+function btn(label,action){const b=el('button',label);b.type='button';b.onclick=action;return b}
+let chats=[],chat,rows=[],filter={},generation=0,older=true,newer=false,loading=false,picking=false,selected=new Map()
+function list(){
+ $('#list').replaceChildren()
+ for(const c of chats.filter(c=>c.name.toLowerCase().includes($('#find').value.toLowerCase()))){
+  const b=btn('',()=>openChat(c));b.className='chat'+(chat===c?' active':'')
+  const d=el('div'); d.append(el('time',c.last_time?date(c.last_time).split(' ')[0]:''),el('b',c.name),el('small',c.preview||'暂无消息'))
+  b.append(el('span',c.name.slice(0,1),'avatar'),d);$('#list').append(b)
+ }
+}
+function openChat(c){
+ chat=c;document.body.classList.add('reading');$('#title').textContent=c.name+' · '+c.message_count.toLocaleString()
+ $('#actions').hidden=false;filters.hidden=true;filters.reset();pick(false);list();reset()
+}
+function pick(on){
+ picking=on;selected.clear();feed.classList.toggle('pick',on);$('footer').hidden=!on
+ $('#select').textContent=on?'取消':'多选';update()
+}
+function update(){
+ $('#count').textContent='已选 '+selected.size;$('#share').disabled=!selected.size
+ $('#range').disabled=selected.size!==2
+ feed.querySelectorAll('.row').forEach(n=>n.classList.toggle('selected',selected.has(+n.dataset.id)))
+}
+function render(m,prev){
+ if(!prev||m.create_time-prev.create_time>300)feed.append(el('div',date(m.create_time),'hint'))
+ const n=el('div',null,'row'+(m.is_self&&!shared?' mine':''));n.dataset.id=m.id
+ const name=m.sender_name||(m.is_self?'我':chat?.name||'成员')
+ if(!shared||name!=='聊天成员')n.append(el('span',name.slice(0,1),'avatar'))
+ const stack=el('div',null,'stack');n.append(stack)
+ if(shared||(!m.is_self&&chat.chat_type==='group'))stack.append(el('small',name+(shared?'　'+date(m.create_time):'')))
+ const url=base+'/media/'+m.id+(shared?'?':'?revision='+m.revision+'&')
+ if(['image','voice','video'].includes(m.media_type)){
+  const a=el(({image:'img',voice:'audio',video:'video'})[m.media_type])
+  a.loading='lazy';a.controls=true;a.preload='none';a.playsInline=true
+  if(m.thumb&&m.media_type==='video')a.poster=url+'thumb=true'
+  a.onerror=()=>a.replaceWith(el('small','媒体暂不可用'))
+  if(m.media_type==='image')a.onclick=()=>{const p=$('#photo');p.replaceChildren(a.cloneNode());p.onclick=()=>p.close();p.showModal()}
+  a.src=url;stack.append(a)
+ }
+ if(m.content||m.title||!m.media_type){
+  const b=el('div',null,'bubble')
+  if(m.title)b.append(el('strong',m.title),el('br'))
+  b.append(document.createTextNode(m.des||m.content||(m.title?'':'['+m.msg_type+']')))
+  if(/^https?:\/\//i.test(m.url||'')){const a=el('a','打开链接 ↗');a.href=m.url;a.target='_blank';a.rel='noopener noreferrer';b.append(el('br'),a)}
+  stack.append(b)
+ }
+ if(m.quote_content)stack.append(el('blockquote',(m.quote_sender?m.quote_sender+'：':'')+m.quote_content))
+ if(!shared&&Object.keys(filter).length)stack.append(btn('查看上下文',()=>context(m)))
+ n.addEventListener('click',e=>{
+  if(!picking)return
+  e.preventDefault();e.stopPropagation()
+  if(selected.has(m.id))selected.delete(m.id);else selected.set(m.id,m.revision)
+  update()
+ },true)
+ feed.append(n)
+}
+function draw(){
+ feed.replaceChildren()
+ if(older)feed.append(btn('更早的消息',()=>load(false)))
+ rows.forEach((m,i)=>render(m,rows[i-1]))
+ if(newer)feed.append(btn('后续消息',()=>load(true)))
+ if(!rows.length)feed.append(el('div','没有匹配的消息','hint'))
+ update()
+}
+function reset(params={}){
+ if(picking){selected.clear();update()}
+ generation++;filter=params;older=true;newer=false;loading=false;rows=[];feed.replaceChildren();load(false)
+}
+function page(cursor,forward,limit=80){return api('/messages?'+new URLSearchParams({chat:chat.chat_id,cursor,forward,limit,...filter}))}
+async function load(forward){
+ if(loading||!(forward?newer:older))return
+ loading=true;const g=generation,edge=rows.at(forward?-1:0)
+ try{
+  const part=await page(edge?.id||0,forward)
+  if(g!==generation)return
+  const y=edge?feed.querySelector('[data-id="'+edge.id+'"]').getBoundingClientRect().top:0
+  if(forward){newer=part.length===80;rows.push(...part);if(rows.length>240){rows=rows.slice(-240);older=true}}
+  else{older=part.length===80;rows.unshift(...part.reverse());if(rows.length>240){rows=rows.slice(0,240);newer=true}}
+  if(edge && part.length && rows.length<=240 && feed.querySelectorAll('.row').length+part.length===rows.length){
+   const button=forward?feed.lastElementChild:feed.firstElementChild
+   button.remove()
+   if(forward){
+    let prev=edge
+    for(const m of part){render(m,prev);prev=m}
+    if(newer)feed.append(btn('后续消息',()=>load(true)))
+   }else{
+    const existing=document.createDocumentFragment()
+    while(feed.firstChild)existing.append(feed.firstChild)
+    if(older)feed.append(btn('更早的消息',()=>load(false)))
+    part.forEach((m,i)=>render(m,part[i-1]))
+    feed.append(existing)
+   }
+   update()
+  }else draw()
+  if(edge)feed.scrollTop+=feed.querySelector('[data-id="'+edge.id+'"]').getBoundingClientRect().top-y
+  else feed.scrollTop=feed.scrollHeight
+ }catch(e){warn(e.message)}finally{if(g===generation)loading=false}
+}
+async function context(m){
+ const g=++generation;filter={};loading=true;filters.hidden=true
+ try{
+  const [a,b]=await Promise.all([page(m.id,false,35),page(m.id,true,35)])
+  if(g!==generation)return
+  older=a.length===35;newer=b.length===35;rows=[...a.reverse(),m,...b];draw()
+  const n=feed.querySelector('[data-id="'+m.id+'"]');n.scrollIntoView({block:'center'});n.animate([{background:'#07c16055'},{background:'transparent'}],1800)
+ }catch(e){warn(e.message)}finally{if(g===generation)loading=false}
+}
+feed.onscroll=()=>{if(shared||!chat||feed.scrollHeight<=feed.clientHeight)return
+ if(feed.scrollTop<70&&older)load(false)
+ else if(feed.scrollHeight-feed.scrollTop-feed.clientHeight<70&&newer)load(true)
+}
+$('#back').onclick=()=>document.body.classList.remove('reading')
+$('#find').oninput=list
+$('#select').onclick=()=>pick(!picking)
+$('#search').onclick=()=>filters.hidden=!filters.hidden
+filters.onsubmit=e=>{
+ e.preventDefault();const p={}
+ for(const [k,v] of new FormData(filters))if(v){
+  if(k==='from'||k==='to'){const d=new Date(v+'T00:00:00');if(k==='to')d.setDate(d.getDate()+1);p[k==='to'?'end':'start']=d.getTime()/1000}
+  else p[k]=v
+ }
+ reset(p)
+}
+filters.onreset=()=>{if(!filters.hidden)reset()}
+$('#all').onclick=()=>{rows.forEach(m=>selected.set(m.id,m.revision));update()}
+$('#matches').onclick=async()=>{
+ const g=generation,b=$('#matches'),matches=new Map()
+ b.disabled=true
+ try{
+  while(matches.size<=5000){
+   const batch=await page([...matches.keys()].at(-1)||0,false,500)
+   if(g!==generation||!picking)return
+   batch.forEach(m=>matches.set(m.id,m.revision))
+   if(batch.length<500)break
+  }
+  if(matches.size>5000)return warn('一次最多分享 5000 条，请缩小日期范围')
+  selected=matches;update()
+ }catch(e){warn(e.message)}finally{b.disabled=false}
+}
+$('#range').onclick=()=>{
+ const indices=rows.map((m,i)=>selected.has(m.id)?i:-1).filter(i=>i>=0)
+ if(indices.length!==2)return warn('请在已加载的记录中选择两个端点')
+ rows.slice(indices[0],indices[1]+1).forEach(m=>selected.set(m.id,m.revision));update()
+}
+function modal(title){
+ box.replaceChildren(el('h3',title));if(!box.open)box.showModal()
+}
+function closeButton(){box.append(btn('关闭',()=>box.close()))}
+$('#share').onclick=()=>{
+ if(selected.size>5000)return warn('一次最多分享 5000 条')
+ modal('分享 '+selected.size+' 条聊天记录')
+ const form=el('form')
+ form.innerHTML='<label>访问密码（选填）<input name="password" type="password" maxlength="128"></label><label>有效小时数，0 为长期<input name="hours" type="number" min="0" max="87600" value="168" required></label><label>打开次数，0 为不限<input name="views" type="number" min="0" value="0" required></label><label><input type="checkbox" name="anonymous"> 隐藏昵称及引用摘要</label><p>持链接者可查看所选内容及媒体。正文可能包含个人信息。</p><button class="primary">生成链接</button> '
+ form.onsubmit=async e=>{
+  e.preventDefault();const data=Object.fromEntries(new FormData(form));data.anonymous=!!data.anonymous
+  try{
+   const r=await api('/links',{...data,chat:chat.chat_id,ids:[...selected.keys()],revisions:[...selected.values()]})
+   modal('请保存链接');const input=el('input');input.readOnly=true;input.value=location.origin+r.path
+   box.append(input,btn('复制',async()=>{input.select();try{await navigator.clipboard.writeText(input.value)}catch{document.execCommand('copy')}}));closeButton();pick(false)
+  }catch(e){form.append(el('p',String(e.message)))}
+ }
+ box.append(form);closeButton()
+}
+$('#manage').onclick=async()=>{
+ try{
+  const links=await api('/links');modal('分享管理')
+  if(!links.length)box.append(el('p','暂无分享'))
+  for(const l of links){
+   const d=el('p',date(l.created)+' · '+l.total+' 条 · '+(l.expires?date(l.expires)+' 到期':'长期')+' · '+(l.remaining<0?'不限次数':'剩余 '+l.remaining+' 次')+' ')
+   d.append(btn('撤销',async()=>{await api('/links/'+l.key,undefined,'DELETE');d.remove()}));box.append(d)
+  }
+  closeButton()
+ }catch(e){warn(e.message)}
+}
+async function readShare(password=''){
+ document.body.className='reading public'
+ try{
+  const {total}=await api('/open',{password});box.close();$('#title').textContent='聊天记录 · '+total+' 条'
+  let offset=0,prev
+  async function next(){
+   try{
+    const part=await api('/items?offset='+offset);more.remove()
+    for(const m of part){render(m,prev);prev=m;offset++}
+    if(offset<total)feed.append(more)
+   }catch(e){warn(e.message)}
+  }
+  const more=btn('继续阅读',next);await next()
+ }catch(e){
+  if(!e.message.includes('密码')){feed.textContent=e.message;return}
+  modal(e.message);const input=el('input');input.type='password';input.onkeydown=e=>{if(e.key==='Enter')readShare(input.value)};box.append(input,btn('查看',()=>readShare(input.value)))
+ }
+}
+if(shared)readShare()
+else api('/chats').then(data=>{chats=data;list();if(!chats.length)$('#list').textContent='暂无会话';else if(innerWidth>720)openChat(chats[0])}).catch(e=>$('#list').textContent=e.message)
+</script>
+</html>
