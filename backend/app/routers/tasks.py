@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import timezone
-from typing import Literal, Optional
+from typing import List, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -11,7 +11,14 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import ScheduledTask
-from ..services.task_scheduler import TaskSchedulerService, build_trigger, task_scheduler
+from ..services.task_scheduler import (
+    DEFAULT_TIMEZONE,
+    TaskSchedulerService,
+    build_trigger,
+    decode_sources,
+    encode_sources,
+    task_scheduler,
+)
 from ..services.wxbot import require_bot_or_admin
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
@@ -20,22 +27,26 @@ router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 class TaskCreateRequest(BaseModel):
     trigger_type: Literal["once", "cron"]
     run_at: str = Field(..., min_length=1, max_length=64)
+    timezone: Optional[str] = Field(default=DEFAULT_TIMEZONE, max_length=64)
     room_id: Optional[str] = Field(default="", max_length=128)
+    room_name: Optional[str] = Field(default="", max_length=200)
     task_type: Literal["text", "ai_prompt"] = "text"
     content: str = Field(..., min_length=1, max_length=4000)
     format_spec: Optional[str] = Field(default="", max_length=2000)
-    sources: Optional[str] = Field(default="", max_length=2000)
+    sources: Optional[Union[List[str], str]] = None
     fallback_bark: bool = True
 
 
 class TaskUpdateRequest(BaseModel):
     trigger_type: Optional[Literal["once", "cron"]] = None
     run_at: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    timezone: Optional[str] = Field(default=None, max_length=64)
     room_id: Optional[str] = Field(default=None, max_length=128)
+    room_name: Optional[str] = Field(default=None, max_length=200)
     task_type: Optional[Literal["text", "ai_prompt"]] = None
     content: Optional[str] = Field(default=None, min_length=1, max_length=4000)
     format_spec: Optional[str] = Field(default=None, max_length=2000)
-    sources: Optional[str] = Field(default=None, max_length=2000)
+    sources: Optional[Union[List[str], str]] = None
     fallback_bark: Optional[bool] = None
 
 
@@ -51,11 +62,13 @@ def _serialize_task(task: ScheduledTask, scheduler: TaskSchedulerService) -> dic
         "id": task.id,
         "trigger_type": task.trigger_type,
         "run_at": task.run_at,
+        "timezone": task.timezone or DEFAULT_TIMEZONE,
         "room_id": task.room_id or "",
+        "room_name": task.room_name or "",
         "task_type": task.task_type or "text",
         "content": task.content,
         "format_spec": task.format_spec or "",
-        "sources": task.sources or "",
+        "sources": decode_sources(task.sources),
         "fallback_bark": bool(task.fallback_bark),
         "status": task.status,
         "created_at": created.isoformat() if created else None,
@@ -70,8 +83,9 @@ def create_task(
     scheduler: TaskSchedulerService = Depends(get_task_scheduler),
 ):
     """Create a one-shot ('once') or recurring ('cron') task and register it in APScheduler."""
+    tz_name = (payload.timezone or "").strip() or DEFAULT_TIMEZONE
     try:
-        build_trigger(payload.trigger_type, payload.run_at)
+        build_trigger(payload.trigger_type, payload.run_at, tz_name)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -82,11 +96,13 @@ def create_task(
     task = ScheduledTask(
         trigger_type=payload.trigger_type,
         run_at=payload.run_at.strip(),
+        timezone=tz_name,
         room_id=(payload.room_id or "").strip(),
+        room_name=(payload.room_name or "").strip(),
         task_type=payload.task_type,
         content=content,
         format_spec=(payload.format_spec or "").strip(),
-        sources=(payload.sources or "").strip(),
+        sources=encode_sources(payload.sources),
         fallback_bark=payload.fallback_bark,
         status="PENDING",
     )
@@ -136,9 +152,14 @@ def update_task(
 
     new_trigger_type = payload.trigger_type if payload.trigger_type is not None else task.trigger_type
     new_run_at = payload.run_at.strip() if payload.run_at is not None else task.run_at
+    new_timezone = (
+        (payload.timezone.strip() or DEFAULT_TIMEZONE)
+        if payload.timezone is not None
+        else (task.timezone or DEFAULT_TIMEZONE)
+    )
 
     try:
-        build_trigger(new_trigger_type, new_run_at)
+        build_trigger(new_trigger_type, new_run_at, new_timezone)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -148,18 +169,25 @@ def update_task(
             raise HTTPException(status_code=422, detail="content must not be empty")
         task.content = cleaned_content
 
-    schedule_changed = (new_trigger_type != task.trigger_type) or (new_run_at != task.run_at)
+    schedule_changed = (
+        (new_trigger_type != task.trigger_type)
+        or (new_run_at != task.run_at)
+        or (new_timezone != (task.timezone or DEFAULT_TIMEZONE))
+    )
     task.trigger_type = new_trigger_type
     task.run_at = new_run_at
+    task.timezone = new_timezone
 
     if payload.room_id is not None:
         task.room_id = payload.room_id.strip()
+    if payload.room_name is not None:
+        task.room_name = payload.room_name.strip()
     if payload.task_type is not None:
         task.task_type = payload.task_type
     if payload.format_spec is not None:
         task.format_spec = payload.format_spec.strip()
     if payload.sources is not None:
-        task.sources = payload.sources.strip()
+        task.sources = encode_sources(payload.sources)
     if payload.fallback_bark is not None:
         task.fallback_bark = payload.fallback_bark
 

@@ -82,7 +82,9 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
         payload = {
             "trigger_type": "once",
             "run_at": future,
-            "room_id": "12345@chatroom",
+            "room_id": "wxid_8zh3cya18qsx12",
+            "room_name": "Billy",
+            "timezone": "Australia/Sydney",
             "content": "记得吃晚饭",
             "fallback_bark": True,
         }
@@ -96,6 +98,8 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 201)
         created = res.json()
         self.assertEqual(created["status"], "PENDING")
+        self.assertEqual(created["room_name"], "Billy")
+        self.assertEqual(created["timezone"], "Australia/Sydney")
         self.assertEqual(created["task_type"], "text")
         self.assertEqual(created["format_spec"], "")
         self.assertEqual(created["sources"], "")
@@ -114,6 +118,7 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
                 "trigger_type": "cron",
                 "run_at": "30 9 * * *",
                 "room_id": "family@chatroom",
+                "room_name": "家人群",
                 "task_type": "ai_prompt",
                 "content": "每日澳元兑人民币汇率简报",
                 "format_spec": "分条列出、不带多余寒暄、保留两位小数",
@@ -123,6 +128,7 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cron_res.status_code, 201)
         cron_task = cron_res.json()
         cron_id = cron_task["id"]
+        self.assertEqual(cron_task["room_name"], "家人群")
         self.assertEqual(cron_task["task_type"], "ai_prompt")
         self.assertEqual(cron_task["format_spec"], "分条列出、不带多余寒暄、保留两位小数")
         self.assertEqual(cron_task["sources"], "XE / Google 实时汇率、中行现汇卖出价")
@@ -135,6 +141,7 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
                 "trigger_type": "cron",
                 "run_at": "0 20 * * *",
                 "room_id": "vip@chatroom",
+                "room_name": "VIP 群",
                 "task_type": "ai_prompt",
                 "content": "晚间汇率与新闻摘要",
                 "format_spec": "三行以内，带涨跌幅",
@@ -146,26 +153,38 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
         updated = upd_res.json()
         self.assertEqual(updated["run_at"], "0 20 * * *")
         self.assertEqual(updated["room_id"], "vip@chatroom")
+        self.assertEqual(updated["room_name"], "VIP 群")
         self.assertEqual(updated["content"], "晚间汇率与新闻摘要")
         self.assertEqual(updated["format_spec"], "三行以内，带涨跌幅")
         self.assertFalse(updated["fallback_bark"])
         self.assertNotEqual(self.scheduler.get_next_run_time(cron_id), old_next)
 
-        # Partial update via PATCH
+        # Partial update via PATCH with list[str] sources, room_name, and timezone
         patch_res = await self.api.patch(
             f"/api/tasks/{cron_id}",
-            json={"sources": "Google Finance 实时汇率"},
+            json={
+                "room_name": "松江区睡觉集中营",
+                "timezone": "Asia/Shanghai",
+                "sources": ["Google Finance 实时汇率", "XE"],
+            },
         )
         self.assertEqual(patch_res.status_code, 200)
-        self.assertEqual(patch_res.json()["sources"], "Google Finance 实时汇率")
+        self.assertEqual(patch_res.json()["room_name"], "松江区睡觉集中营")
+        self.assertEqual(patch_res.json()["timezone"], "Asia/Shanghai")
+        self.assertEqual(patch_res.json()["sources"], ["Google Finance 实时汇率", "XE"])
         self.assertEqual(patch_res.json()["content"], "晚间汇率与新闻摘要")
 
-        # Invalid cron / datetime -> 422
+        # Invalid cron / timezone -> 422
         bad = await self.api.post(
             "/api/tasks",
             json={"trigger_type": "cron", "run_at": "not-a-cron", "content": "x"},
         )
         self.assertEqual(bad.status_code, 422)
+        bad_tz = await self.api.post(
+            "/api/tasks",
+            json={"trigger_type": "cron", "run_at": "0 9 * * *", "timezone": "Mars/Olympus", "content": "x"},
+        )
+        self.assertEqual(bad_tz.status_code, 422)
         bad_upd = await self.api.put(
             f"/api/tasks/{cron_id}",
             json={"run_at": "invalid-cron"},
@@ -203,7 +222,7 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
             )
             conn.execute(
                 "INSERT INTO scheduled_tasks (trigger_type, run_at, room_id, content, fallback_bark, status, created_at) "
-                "VALUES ('cron', '0 9 * * *', 'g1', 'legacy task', 1, 'PENDING', '2026-12-16 00:00:00')"
+                "VALUES ('cron', '0 9 * * *', 'wxid_8zh3cya18qsx12', 'legacy task', 1, 'PENDING', '2026-12-16 00:00:00')"
             )
             conn.commit()
 
@@ -214,9 +233,11 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
 
         with sqlite3.connect(legacy_path) as conn:
             cols = {row[1] for row in conn.execute("PRAGMA table_info(scheduled_tasks)").fetchall()}
-            self.assertTrue({"task_type", "format_spec", "sources"}.issubset(cols))
-            row = conn.execute("SELECT task_type, format_spec, sources FROM scheduled_tasks").fetchone()
-            self.assertEqual(row, ("text", "", ""))
+            self.assertTrue({"task_type", "format_spec", "sources", "room_name", "timezone"}.issubset(cols))
+            row = conn.execute(
+                "SELECT task_type, format_spec, sources, room_name, timezone FROM scheduled_tasks"
+            ).fetchone()
+            self.assertEqual(row, ("text", "", "", "Billy", "Australia/Sydney"))
 
     async def test_restore_from_sqlite_after_restart(self):
         future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
@@ -260,6 +281,7 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
                 trigger_type="once",
                 run_at=datetime.now(timezone.utc).isoformat(),
                 room_id="wxid_group_1",
+                room_name="测试群 1",
                 task_type="text",
                 content="开会啦",
                 fallback_bark=True,
@@ -269,10 +291,11 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
                 trigger_type="cron",
                 run_at="0 9 * * *",
                 room_id="wxid_group_2",
+                room_name="测试群 2",
                 task_type="ai_prompt",
                 content="播报今日悉尼天气与澳元汇率",
                 format_spec="分条列出、保留两位小数",
-                sources="BOM、XE 实时汇率",
+                sources=json.dumps(["BOM", "XE 实时汇率"], ensure_ascii=False),
                 fallback_bark=True,
                 status="PENDING",
             )
@@ -304,7 +327,7 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
                         "task_type": "ai_prompt",
                         "content": "播报今日悉尼天气与澳元汇率",
                         "format_spec": "分条列出、保留两位小数",
-                        "sources": "BOM、XE 实时汇率",
+                        "sources": ["BOM", "XE 实时汇率"],
                     },
                 ),
             ],

@@ -1,9 +1,11 @@
 """APScheduler + SQLite scheduled task engine with WeChat-first and 3-second Bark fallback."""
 from __future__ import annotations
 
+import json
 import logging
-from datetime import datetime, timezone
-from typing import Callable, Optional
+from datetime import datetime
+from typing import Callable, List, Optional, Union
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from apscheduler.jobstores.base import JobLookupError
@@ -22,23 +24,58 @@ from .wxbot import WXBOT_TIMEOUT_SECONDS, send_wxbot_message
 logger = logging.getLogger("portal.task_scheduler")
 
 BARK_FALLBACK_TIMEOUT_SECONDS = 8.0
+DEFAULT_TIMEZONE = "Australia/Sydney"
 
 
-def _local_tz():
-    return datetime.now().astimezone().tzinfo or timezone.utc
+def resolve_timezone(timezone_name: Optional[str]) -> ZoneInfo:
+    """Resolve an IANA timezone string, defaulting to Australia/Sydney."""
+    tz_key = (timezone_name or "").strip() or DEFAULT_TIMEZONE
+    try:
+        return ZoneInfo(tz_key)
+    except ZoneInfoNotFoundError as exc:
+        raise ValueError(f"Invalid timezone: {tz_key}") from exc
+
+
+def encode_sources(value: Union[List[str], str, None]) -> str:
+    """Serialize list[str] sources to JSON text while preserving plain-text strings."""
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        cleaned = [str(item).strip() for item in value if str(item).strip()]
+        return json.dumps(cleaned, ensure_ascii=False)
+    return str(value).strip()
+
+
+def decode_sources(raw: Optional[str]) -> Union[List[str], str]:
+    """Deserialize JSON-encoded list[str] sources or return plain-text string as-is."""
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    if text.startswith("["):
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, list):
+                return [str(item) for item in parsed]
+        except ValueError:
+            pass
+    return text
 
 
 def job_id_for_task(task_id: int) -> str:
     return f"scheduled_task_{task_id}"
 
 
-def build_trigger(trigger_type: str, run_at: str):
+def build_trigger(
+    trigger_type: str,
+    run_at: str,
+    timezone_name: Optional[str] = DEFAULT_TIMEZONE,
+):
     """Parse and validate a 'once' ISO datetime or 5-field 'cron' expression into an APScheduler trigger."""
     raw = (run_at or "").strip()
     if not raw:
         raise ValueError("run_at must not be empty")
 
-    tz = _local_tz()
+    tz = resolve_timezone(timezone_name)
     if trigger_type == "once":
         normalized = raw.replace("Z", "+00:00")
         try:
@@ -79,7 +116,7 @@ class TaskSchedulerService:
     def start(self) -> int:
         """Start AsyncIOScheduler on the active event loop and restore tasks from SQLite."""
         if self._scheduler is None:
-            self._scheduler = AsyncIOScheduler(timezone=_local_tz())
+            self._scheduler = AsyncIOScheduler(timezone=resolve_timezone(DEFAULT_TIMEZONE))
         if not self._scheduler.running:
             self._scheduler.start()
         restored = self.restore_tasks()
@@ -100,7 +137,7 @@ class TaskSchedulerService:
             return False
         if task.trigger_type == "once" and task.status != "PENDING":
             return False
-        trigger = build_trigger(task.trigger_type, task.run_at)
+        trigger = build_trigger(task.trigger_type, task.run_at, task.timezone)
         self._scheduler.add_job(
             self.execute_task,
             trigger=trigger,
@@ -185,7 +222,7 @@ class TaskSchedulerService:
             task_type = (task.task_type or "text").strip() or "text"
             content = task.content
             format_spec = task.format_spec or ""
-            sources = task.sources or ""
+            sources = decode_sources(task.sources)
             fallback_bark = bool(task.fallback_bark)
 
         new_status = "FAILED"

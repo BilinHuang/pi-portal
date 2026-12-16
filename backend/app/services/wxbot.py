@@ -126,7 +126,7 @@ async def send_wxbot_message(
     *,
     task_type: str = "text",
     format_spec: str = "",
-    sources: str = "",
+    sources: Any = "",
 ) -> Tuple[bool, str]:
     """Push a scheduled message or AI prompt job to {WIN_BOT_URL}/send with a strict 3-second timeout."""
     if not is_wxbot_configured():
@@ -137,7 +137,7 @@ async def send_wxbot_message(
         "task_type": task_type or "text",
         "content": content,
         "format_spec": format_spec or "",
-        "sources": sources or "",
+        "sources": sources if isinstance(sources, list) else (sources or ""),
     }
     try:
         response = await asyncio.wait_for(

@@ -157,7 +157,9 @@ class ScheduledTask(Base):
     id = Column(Integer, primary_key=True, index=True)
     trigger_type = Column(String(16), nullable=False)  # 'once' | 'cron'
     run_at = Column(String(64), nullable=False)
+    timezone = Column(String(64), nullable=False, default="Australia/Sydney")
     room_id = Column(String(128), nullable=True, default="")
+    room_name = Column(String(200), nullable=True, default="")
     task_type = Column(String(24), nullable=False, default="text")  # 'text' | 'ai_prompt'
     content = Column(Text, nullable=False)
     format_spec = Column(Text, nullable=True, default="")

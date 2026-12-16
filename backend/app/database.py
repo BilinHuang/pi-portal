@@ -88,7 +88,7 @@ def ensure_schema_migrations():
                     )
                 )
 
-        # 3. Scheduled tasks table migrations for AI prompt templates & sources
+        # 3. Scheduled tasks table migrations for AI prompt templates, sources, room_name & timezone
         task_rows = conn.execute(text("PRAGMA table_info(scheduled_tasks);")).fetchall()
         if task_rows:
             task_cols = {r[1] for r in task_rows}
@@ -110,6 +110,24 @@ def ensure_schema_migrations():
                         "ALTER TABLE scheduled_tasks ADD COLUMN sources TEXT NOT NULL DEFAULT '';"
                     )
                 )
+            if "room_name" not in task_cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE scheduled_tasks ADD COLUMN room_name VARCHAR(200) NOT NULL DEFAULT '';"
+                    )
+                )
+            if "timezone" not in task_cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE scheduled_tasks ADD COLUMN timezone VARCHAR(64) NOT NULL DEFAULT 'Australia/Sydney';"
+                    )
+                )
+            conn.execute(
+                text(
+                    "UPDATE scheduled_tasks SET room_name = 'Billy' "
+                    "WHERE room_id = 'wxid_8zh3cya18qsx12' AND (room_name IS NULL OR room_name = '');"
+                )
+            )
 
 
 def get_db():
