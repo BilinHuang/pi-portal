@@ -2619,6 +2619,255 @@ textarea {
   }
 }
 
+/* ---------- WxBot Control & Scheduled Tasks Card ---------- */
+.wxbot-panel {
+  background: var(--bg-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 1.2rem 1.4rem;
+  margin-bottom: 2rem;
+}
+
+.wxbot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.wxbot-header-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.wxbot-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.wxbot-btn-sm {
+  padding: 0.34rem 0.78rem;
+  font-size: 0.8rem;
+}
+
+.wxbot-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.18rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--fill-soft);
+  color: var(--text-muted);
+}
+
+.wxbot-status-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.wxbot-badge-running {
+  color: var(--success);
+  background: rgba(52, 199, 89, 0.14);
+}
+
+.wxbot-badge-paused {
+  color: var(--warning);
+  background: rgba(255, 159, 10, 0.15);
+}
+
+.wxbot-badge-game {
+  color: #af52de;
+  background: rgba(175, 82, 222, 0.16);
+}
+
+.wxbot-badge-offline {
+  color: var(--danger);
+  background: rgba(255, 69, 58, 0.13);
+}
+
+.wxbot-task-form {
+  background: var(--bg-inset);
+  border-radius: 12px;
+  padding: 0.8rem;
+  margin-bottom: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.wxbot-form-row {
+  display: grid;
+  grid-template-columns: auto minmax(170px, 1fr) minmax(170px, 1fr);
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.wxbot-form-row-bottom {
+  grid-template-columns: minmax(180px, 1fr) auto auto;
+}
+
+.wxbot-task-form input[type="text"],
+.wxbot-task-form input[type="datetime-local"],
+.wxbot-task-form select {
+  width: 100%;
+  background: var(--fill-soft);
+  border: 1px solid transparent;
+  border-radius: var(--radius-ctl);
+  padding: 0.42rem 0.65rem;
+  color: var(--text-main);
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.wxbot-task-form input:focus,
+.wxbot-task-form select:focus {
+  background: var(--bg-card);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.wxbot-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wxbot-tasks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.wxbot-task-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: var(--bg-inset);
+  border-radius: 11px;
+  padding: 0.62rem 0.85rem;
+}
+
+.wxbot-task-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.wxbot-task-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.wxbot-type-pill {
+  padding: 0.05rem 0.42rem;
+  border-radius: 6px;
+  background: var(--fill-soft);
+  color: var(--text-main);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.wxbot-task-time {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.wxbot-task-channel {
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.wxbot-task-content {
+  font-size: 0.88rem;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.wxbot-task-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.wxbot-task-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wxbot-task-pending {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.wxbot-task-wechat {
+  color: var(--success);
+  background: rgba(52, 199, 89, 0.14);
+}
+
+.wxbot-task-bark {
+  color: var(--warning);
+  background: rgba(255, 159, 10, 0.15);
+}
+
+.wxbot-task-failed {
+  color: var(--danger);
+  background: rgba(255, 69, 58, 0.14);
+}
+
+.wxbot-empty {
+  text-align: center;
+  padding: 0.9rem 0.5rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 680px) {
+  .wxbot-panel {
+    padding: 0.95rem 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .wxbot-form-row,
+  .wxbot-form-row-bottom {
+    grid-template-columns: 1fr;
+  }
+  .wxbot-task-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wxbot-task-actions {
+    justify-content: space-between;
+  }
+}
+
 .hidden {
   display: none !important;
 }

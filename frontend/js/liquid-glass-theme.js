@@ -34,6 +34,7 @@ const CARD_SELECTOR = [
   ".clock-card",
   ".service-card",
   ".admin-switch-panel",
+  ".wxbot-panel",
   ".card",
   ".subapp-card",
   ".list-group",

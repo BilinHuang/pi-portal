@@ -196,6 +196,35 @@ const API = {
       method: "DELETE",
     });
   },
+
+  // WxBot Remote Control & Scheduled Task Hub
+  getWxBotStatus() {
+    return this.request("/api/wxbot/status");
+  },
+
+  toggleWxBot(enabled) {
+    return this.request("/api/wxbot/toggle", {
+      method: "POST",
+      body: JSON.stringify({ enabled: Boolean(enabled) }),
+    });
+  },
+
+  listTasks(limit = 50) {
+    return this.request(`/api/tasks?limit=${encodeURIComponent(limit)}`);
+  },
+
+  createTask(payload) {
+    return this.request("/api/tasks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteTask(taskId) {
+    return this.request(`/api/tasks/${taskId}`, {
+      method: "DELETE",
+    });
+  },
 };
 
 function showToast(message, duration = 3200) {

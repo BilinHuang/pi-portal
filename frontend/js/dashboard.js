@@ -17,6 +17,9 @@ const Dashboard = {
     const tasks = [this.loadServices()];
     if (this.isAdmin) {
       tasks.push(this.loadAdminSwitchPanel());
+      if (typeof WxBotPanel !== "undefined") {
+        tasks.push(WxBotPanel.refreshAll());
+      }
     }
     await Promise.all(tasks);
   },
@@ -33,6 +36,7 @@ const Dashboard = {
       const menuItemRegister = document.getElementById("menu-item-register");
       const menuItemLogout = document.getElementById("menu-item-logout");
       const adminSwitchPanel = document.getElementById("admin-switch-panel");
+      const wxbotPanel = document.getElementById("wxbot-panel");
       const footerIp = document.getElementById("footer-ip");
 
       if (footerIp && auth.client_ip) {
@@ -64,9 +68,14 @@ const Dashboard = {
 
       if (this.isAdmin) {
         adminSwitchPanel?.classList.remove("hidden");
+        wxbotPanel?.classList.remove("hidden");
         this.applySavedSwitchState();
       } else {
         adminSwitchPanel?.classList.add("hidden");
+        wxbotPanel?.classList.add("hidden");
+        if (typeof WxBotPanel !== "undefined") {
+          WxBotPanel.stopPolling();
+        }
       }
     } catch (err) {
       console.error("Failed to load identity:", err);
