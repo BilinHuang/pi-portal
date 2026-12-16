@@ -1,0 +1,147 @@
+"""Windows WeChat Bot (wxbot) HTTP proxy client and shared Bearer/Admin auth guard."""
+from __future__ import annotations
+
+import asyncio
+import hmac
+from typing import Any, Dict, Tuple
+
+import httpx
+from fastapi import Depends, HTTPException, Request
+
+from .. import config
+from ..dependencies import CurrentIdentity, get_current_identity
+from .notify.providers import http_endpoint
+
+WXBOT_TIMEOUT_SECONDS = 3.0
+
+
+def valid_bot_token(request: Request) -> bool:
+    """Validate BOT_API_TOKEN via Authorization: Bearer or X-Bot-Token header."""
+    expected = config.BOT_API_TOKEN.encode()
+    if not expected:
+        return False
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    candidates = [request.headers.get("x-bot-token", "").strip()]
+    if scheme.lower() == "bearer" and token.strip():
+        candidates.append(token.strip())
+    return any(hmac.compare_digest(key.encode(), expected) for key in candidates if key)
+
+
+def require_bot_or_admin(
+    request: Request,
+    identity: CurrentIdentity = Depends(get_current_identity),
+) -> None:
+    """Allow either an authenticated portal admin or a valid BOT_API_TOKEN caller."""
+    if identity.is_admin or valid_bot_token(request):
+        return
+    raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def is_wxbot_configured() -> bool:
+    """Return True if WIN_BOT_URL is a valid HTTP(S) base URL."""
+    return bool(config.WIN_BOT_URL and http_endpoint(config.WIN_BOT_URL))
+
+
+def _bot_headers() -> Dict[str, str]:
+    headers: Dict[str, str] = {"Accept": "application/json"}
+    if config.BOT_API_TOKEN:
+        headers["Authorization"] = f"Bearer {config.BOT_API_TOKEN}"
+    return headers
+
+
+async def fetch_wxbot_status(client: httpx.AsyncClient) -> Dict[str, Any]:
+    """Query {WIN_BOT_URL}/status with a strict 3-second timeout."""
+    if not is_wxbot_configured():
+        return {"online": False}
+    url = f"{config.WIN_BOT_URL.rstrip('/')}/status"
+    try:
+        response = await asyncio.wait_for(
+            client.get(url, headers=_bot_headers(), timeout=WXBOT_TIMEOUT_SECONDS),
+            timeout=WXBOT_TIMEOUT_SECONDS,
+        )
+        if response.status_code != 200:
+            return {"online": False}
+        data = response.json()
+        if not isinstance(data, dict):
+            return {"online": False}
+        result: Dict[str, Any] = {
+            "online": True,
+            "enabled": bool(data.get("enabled", False)),
+            "game_mode": bool(data.get("game_mode", False)),
+        }
+        for key, value in data.items():
+            if key not in result:
+                result[key] = value
+        return result
+    except (asyncio.TimeoutError, httpx.HTTPError, ValueError):
+        return {"online": False}
+
+
+async def toggle_wxbot(enabled: bool, client: httpx.AsyncClient) -> Tuple[bool, Dict[str, Any]]:
+    """Forward pause/resume toggle to {WIN_BOT_URL}/control with a 3-second timeout."""
+    if not is_wxbot_configured():
+        return False, {"online": False, "detail": "WIN_BOT_URL is not configured"}
+    url = f"{config.WIN_BOT_URL.rstrip('/')}/control"
+    try:
+        response = await asyncio.wait_for(
+            client.post(
+                url,
+                headers=_bot_headers(),
+                json={"enabled": enabled},
+                timeout=WXBOT_TIMEOUT_SECONDS,
+            ),
+            timeout=WXBOT_TIMEOUT_SECONDS,
+        )
+        if response.status_code != 200:
+            return False, {
+                "online": False,
+                "detail": f"WxBot returned HTTP {response.status_code}",
+            }
+        try:
+            data = response.json()
+            if not isinstance(data, dict):
+                data = {}
+        except ValueError:
+            data = {}
+        result: Dict[str, Any] = {
+            "online": True,
+            "enabled": bool(data.get("enabled", enabled)),
+        }
+        if "game_mode" in data:
+            result["game_mode"] = bool(data["game_mode"])
+        for key, value in data.items():
+            if key not in result:
+                result[key] = value
+        return True, result
+    except (asyncio.TimeoutError, httpx.TimeoutException):
+        return False, {"online": False, "detail": "WxBot request timed out"}
+    except httpx.HTTPError:
+        return False, {"online": False, "detail": "Unable to connect to WxBot"}
+
+
+async def send_wxbot_message(
+    room_id: str,
+    content: str,
+    client: httpx.AsyncClient,
+) -> Tuple[bool, str]:
+    """Push a scheduled message to {WIN_BOT_URL}/send with a strict 3-second timeout."""
+    if not is_wxbot_configured():
+        return False, "wxbot_not_configured"
+    url = f"{config.WIN_BOT_URL.rstrip('/')}/send"
+    try:
+        response = await asyncio.wait_for(
+            client.post(
+                url,
+                headers=_bot_headers(),
+                json={"room_id": room_id, "content": content},
+                timeout=WXBOT_TIMEOUT_SECONDS,
+            ),
+            timeout=WXBOT_TIMEOUT_SECONDS,
+        )
+        if response.status_code == 200:
+            return True, "sent_wechat"
+        return False, f"http_{response.status_code}"
+    except (asyncio.TimeoutError, httpx.TimeoutException):
+        return False, "timeout"
+    except httpx.HTTPError:
+        return False, "connection_error"
