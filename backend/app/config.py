@@ -36,6 +36,10 @@ BARK_SOUND = os.getenv("BARK_SOUND", "").strip()
 WIN_WX_RELAY_URL = os.getenv("WIN_WX_RELAY_URL", "").strip()
 WIN_WX_RELAY_TOKEN = os.getenv("WIN_WX_RELAY_TOKEN", "").strip()
 
+# Windows WeChat Bot remote control & scheduled push endpoint
+WIN_BOT_URL = os.getenv("WIN_BOT_URL", "").strip().rstrip("/")
+BOT_API_TOKEN = os.getenv("BOT_API_TOKEN", "").strip()
+
 # Gemini API Keys directory (supports Gemini1.key, gemini2.key, *.key)
 KEYS_DIR = Path(os.getenv("PORTAL_KEYS_DIR", str(BASE_DIR / "keys")))
 
