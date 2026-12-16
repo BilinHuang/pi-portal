@@ -1,8 +1,9 @@
-"""Unit and integration tests for APScheduler + SQLite scheduled tasks & 3s Bark fallback."""
+"""Unit and integration tests for APScheduler + SQLite scheduled tasks, AI prompt jobs & 3s Bark fallback."""
 import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -27,8 +28,8 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        db_path = Path(folder.name) / "dashboard.db"
-        self.engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+        self.db_path = Path(folder.name) / "dashboard.db"
+        self.engine = create_engine(f"sqlite:///{self.db_path}", connect_args={"check_same_thread": False})
         self.addCleanup(self.engine.dispose)
         event.listen(self.engine, "connect", database._set_sqlite_pragma)
         database.Base.metadata.create_all(self.engine)
@@ -76,7 +77,7 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.api.aclose()
 
-    async def test_auth_crud_and_validation(self):
+    async def test_auth_crud_ai_fields_and_update(self):
         future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat(timespec="seconds")
         payload = {
             "trigger_type": "once",
@@ -90,14 +91,17 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.api.get("/api/tasks")).status_code, 401)
         self.assertEqual((await self.api.post("/api/tasks", json=payload)).status_code, 401)
 
-        # Create once task via BOT_API_TOKEN
+        # Create default text once task via BOT_API_TOKEN
         res = await self.api.post("/api/tasks", headers=AUTH_HEADER, json=payload)
         self.assertEqual(res.status_code, 201)
         created = res.json()
         self.assertEqual(created["status"], "PENDING")
+        self.assertEqual(created["task_type"], "text")
+        self.assertEqual(created["format_spec"], "")
+        self.assertEqual(created["sources"], "")
         self.assertIsNotNone(created["next_run_time"])
 
-        # Create cron task via Admin cookie
+        # Create ai_prompt cron task via Admin cookie
         with self.session() as db:
             admin = User(username="admin", password_hash="unused", role="admin")
             db.add(admin)
@@ -110,11 +114,51 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
                 "trigger_type": "cron",
                 "run_at": "30 9 * * *",
                 "room_id": "family@chatroom",
-                "content": "早安提醒",
+                "task_type": "ai_prompt",
+                "content": "每日澳元兑人民币汇率简报",
+                "format_spec": "分条列出、不带多余寒暄、保留两位小数",
+                "sources": "XE / Google 实时汇率、中行现汇卖出价",
             },
         )
         self.assertEqual(cron_res.status_code, 201)
-        cron_id = cron_res.json()["id"]
+        cron_task = cron_res.json()
+        cron_id = cron_task["id"]
+        self.assertEqual(cron_task["task_type"], "ai_prompt")
+        self.assertEqual(cron_task["format_spec"], "分条列出、不带多余寒暄、保留两位小数")
+        self.assertEqual(cron_task["sources"], "XE / Google 实时汇率、中行现汇卖出价")
+
+        # Update via PUT and verify APScheduler job syncs to new schedule
+        old_next = self.scheduler.get_next_run_time(cron_id)
+        upd_res = await self.api.put(
+            f"/api/tasks/{cron_id}",
+            json={
+                "trigger_type": "cron",
+                "run_at": "0 20 * * *",
+                "room_id": "vip@chatroom",
+                "task_type": "ai_prompt",
+                "content": "晚间汇率与新闻摘要",
+                "format_spec": "三行以内，带涨跌幅",
+                "sources": "XE、中行现汇卖出价",
+                "fallback_bark": False,
+            },
+        )
+        self.assertEqual(upd_res.status_code, 200)
+        updated = upd_res.json()
+        self.assertEqual(updated["run_at"], "0 20 * * *")
+        self.assertEqual(updated["room_id"], "vip@chatroom")
+        self.assertEqual(updated["content"], "晚间汇率与新闻摘要")
+        self.assertEqual(updated["format_spec"], "三行以内，带涨跌幅")
+        self.assertFalse(updated["fallback_bark"])
+        self.assertNotEqual(self.scheduler.get_next_run_time(cron_id), old_next)
+
+        # Partial update via PATCH
+        patch_res = await self.api.patch(
+            f"/api/tasks/{cron_id}",
+            json={"sources": "Google Finance 实时汇率"},
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.json()["sources"], "Google Finance 实时汇率")
+        self.assertEqual(patch_res.json()["content"], "晚间汇率与新闻摘要")
 
         # Invalid cron / datetime -> 422
         bad = await self.api.post(
@@ -122,6 +166,11 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
             json={"trigger_type": "cron", "run_at": "not-a-cron", "content": "x"},
         )
         self.assertEqual(bad.status_code, 422)
+        bad_upd = await self.api.put(
+            f"/api/tasks/{cron_id}",
+            json={"run_at": "invalid-cron"},
+        )
+        self.assertEqual(bad_upd.status_code, 422)
 
         # List tasks
         listed = (await self.api.get("/api/tasks")).json()
@@ -132,6 +181,42 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(del_res.status_code, 200)
         self.assertIsNone(self.scheduler.get_next_run_time(cron_id))
         self.assertEqual((await self.api.delete(f"/api/tasks/{cron_id}")).status_code, 404)
+
+    async def test_legacy_sqlite_schema_migration(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        legacy_path = Path(folder.name) / "legacy.db"
+        with sqlite3.connect(legacy_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE scheduled_tasks (
+                    id INTEGER PRIMARY KEY,
+                    trigger_type VARCHAR(16) NOT NULL,
+                    run_at VARCHAR(64) NOT NULL,
+                    room_id VARCHAR(128),
+                    content TEXT NOT NULL,
+                    fallback_bark BOOLEAN NOT NULL DEFAULT 1,
+                    status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+                    created_at DATETIME NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "INSERT INTO scheduled_tasks (trigger_type, run_at, room_id, content, fallback_bark, status, created_at) "
+                "VALUES ('cron', '0 9 * * *', 'g1', 'legacy task', 1, 'PENDING', '2026-12-16 00:00:00')"
+            )
+            conn.commit()
+
+        legacy_engine = create_engine(f"sqlite:///{legacy_path}", connect_args={"check_same_thread": False})
+        self.addCleanup(legacy_engine.dispose)
+        with patch.object(database, "engine", legacy_engine):
+            database.ensure_schema_migrations()
+
+        with sqlite3.connect(legacy_path) as conn:
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(scheduled_tasks)").fetchall()}
+            self.assertTrue({"task_type", "format_spec", "sources"}.issubset(cols))
+            row = conn.execute("SELECT task_type, format_spec, sources FROM scheduled_tasks").fetchone()
+            self.assertEqual(row, ("text", "", ""))
 
     async def test_restore_from_sqlite_after_restart(self):
         future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
@@ -160,35 +245,73 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
         finally:
             fresh.shutdown()
 
-    async def test_execute_wechat_success_marks_sent_wechat(self):
+    async def test_execute_wechat_200_and_202_ai_prompt_payload(self):
         calls = []
 
         def handler(request: httpx.Request):
-            calls.append((request.url.host, request.url.path, json.loads(request.content)))
-            return httpx.Response(200, json={"ok": True})
+            body = json.loads(request.content)
+            calls.append((request.url.host, request.url.path, body))
+            status_code = 202 if body.get("task_type") == "ai_prompt" else 200
+            return httpx.Response(status_code, json={"ok": True})
 
         self.http_handler = handler
         with self.session() as db:
-            task = ScheduledTask(
+            t_text = ScheduledTask(
                 trigger_type="once",
                 run_at=datetime.now(timezone.utc).isoformat(),
                 room_id="wxid_group_1",
+                task_type="text",
                 content="开会啦",
                 fallback_bark=True,
                 status="PENDING",
             )
-            db.add(task)
+            t_ai = ScheduledTask(
+                trigger_type="cron",
+                run_at="0 9 * * *",
+                room_id="wxid_group_2",
+                task_type="ai_prompt",
+                content="播报今日悉尼天气与澳元汇率",
+                format_spec="分条列出、保留两位小数",
+                sources="BOM、XE 实时汇率",
+                fallback_bark=True,
+                status="PENDING",
+            )
+            db.add_all([t_text, t_ai])
             db.commit()
-            task_id = task.id
+            ids = (t_text.id, t_ai.id)
 
-        status = await self.scheduler.execute_task(task_id)
-        self.assertEqual(status, "SENT_WECHAT")
+        self.assertEqual(await self.scheduler.execute_task(ids[0]), "SENT_WECHAT")
+        self.assertEqual(await self.scheduler.execute_task(ids[1]), "SENT_WECHAT")
         self.assertEqual(
             calls,
-            [("winbot.test", "/send", {"room_id": "wxid_group_1", "content": "开会啦"})],
+            [
+                (
+                    "winbot.test",
+                    "/send",
+                    {
+                        "room_id": "wxid_group_1",
+                        "task_type": "text",
+                        "content": "开会啦",
+                        "format_spec": "",
+                        "sources": "",
+                    },
+                ),
+                (
+                    "winbot.test",
+                    "/send",
+                    {
+                        "room_id": "wxid_group_2",
+                        "task_type": "ai_prompt",
+                        "content": "播报今日悉尼天气与澳元汇率",
+                        "format_spec": "分条列出、保留两位小数",
+                        "sources": "BOM、XE 实时汇率",
+                    },
+                ),
+            ],
         )
         with self.session() as db:
-            self.assertEqual(db.get(ScheduledTask, task_id).status, "SENT_WECHAT")
+            self.assertEqual(db.get(ScheduledTask, ids[0]).status, "SENT_WECHAT")
+            self.assertEqual(db.get(ScheduledTask, ids[1]).status, "SENT_WECHAT")
 
     async def test_execute_fallback_to_bark_on_503_timeout_and_connect_error(self):
         bark_bodies = []
@@ -208,7 +331,7 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
             )
             t2 = ScheduledTask(
                 trigger_type="once", run_at=datetime.now(timezone.utc).isoformat(),
-                room_id="g2", content="超时降级测试", fallback_bark=True, status="PENDING",
+                room_id="g2", task_type="ai_prompt", content="超时降级测试", fallback_bark=True, status="PENDING",
             )
             t3 = ScheduledTask(
                 trigger_type="once", run_at=datetime.now(timezone.utc).isoformat(),
@@ -248,7 +371,15 @@ class ScheduledTasksTests(unittest.IsolatedAsyncioTestCase):
         # Case 4: Empty room_id -> direct Bark
         self.assertEqual(await self.scheduler.execute_task(ids[3]), "FALLBACK_BARK")
 
-        self.assertEqual(bark_bodies, ["游戏降级测试", "超时降级测试", "离线降级测试", "仅 Bark 测试"])
+        self.assertEqual(
+            bark_bodies,
+            [
+                "[定时任务兜底] 游戏降级测试",
+                "[定时任务兜底] 超时降级测试",
+                "[定时任务兜底] 离线降级测试",
+                "仅 Bark 测试",
+            ],
+        )
         with self.session() as db:
             for tid in ids:
                 self.assertEqual(db.get(ScheduledTask, tid).status, "FALLBACK_BARK")

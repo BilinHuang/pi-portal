@@ -21,8 +21,22 @@ class TaskCreateRequest(BaseModel):
     trigger_type: Literal["once", "cron"]
     run_at: str = Field(..., min_length=1, max_length=64)
     room_id: Optional[str] = Field(default="", max_length=128)
+    task_type: Literal["text", "ai_prompt"] = "text"
     content: str = Field(..., min_length=1, max_length=4000)
+    format_spec: Optional[str] = Field(default="", max_length=2000)
+    sources: Optional[str] = Field(default="", max_length=2000)
     fallback_bark: bool = True
+
+
+class TaskUpdateRequest(BaseModel):
+    trigger_type: Optional[Literal["once", "cron"]] = None
+    run_at: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    room_id: Optional[str] = Field(default=None, max_length=128)
+    task_type: Optional[Literal["text", "ai_prompt"]] = None
+    content: Optional[str] = Field(default=None, min_length=1, max_length=4000)
+    format_spec: Optional[str] = Field(default=None, max_length=2000)
+    sources: Optional[str] = Field(default=None, max_length=2000)
+    fallback_bark: Optional[bool] = None
 
 
 def get_task_scheduler() -> TaskSchedulerService:
@@ -38,7 +52,10 @@ def _serialize_task(task: ScheduledTask, scheduler: TaskSchedulerService) -> dic
         "trigger_type": task.trigger_type,
         "run_at": task.run_at,
         "room_id": task.room_id or "",
+        "task_type": task.task_type or "text",
         "content": task.content,
+        "format_spec": task.format_spec or "",
+        "sources": task.sources or "",
         "fallback_bark": bool(task.fallback_bark),
         "status": task.status,
         "created_at": created.isoformat() if created else None,
@@ -58,16 +75,21 @@ def create_task(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    content = payload.content.strip()
+    if not content:
+        raise HTTPException(status_code=422, detail="content must not be empty")
+
     task = ScheduledTask(
         trigger_type=payload.trigger_type,
         run_at=payload.run_at.strip(),
         room_id=(payload.room_id or "").strip(),
-        content=payload.content.strip(),
+        task_type=payload.task_type,
+        content=content,
+        format_spec=(payload.format_spec or "").strip(),
+        sources=(payload.sources or "").strip(),
         fallback_bark=payload.fallback_bark,
         status="PENDING",
     )
-    if not task.content:
-        raise HTTPException(status_code=422, detail="content must not be empty")
 
     db.add(task)
     db.commit()
@@ -97,6 +119,59 @@ def list_tasks(
     )
     items = [_serialize_task(row, scheduler) for row in rows]
     return {"items": items, "total": len(items)}
+
+
+@router.put("/{task_id}", dependencies=[Depends(require_bot_or_admin)])
+@router.patch("/{task_id}", dependencies=[Depends(require_bot_or_admin)])
+def update_task(
+    task_id: int,
+    payload: TaskUpdateRequest,
+    db: Session = Depends(get_db),
+    scheduler: TaskSchedulerService = Depends(get_task_scheduler),
+):
+    """Update an existing scheduled task and sync its APScheduler job."""
+    task = db.query(ScheduledTask).filter(ScheduledTask.id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    new_trigger_type = payload.trigger_type if payload.trigger_type is not None else task.trigger_type
+    new_run_at = payload.run_at.strip() if payload.run_at is not None else task.run_at
+
+    try:
+        build_trigger(new_trigger_type, new_run_at)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if payload.content is not None:
+        cleaned_content = payload.content.strip()
+        if not cleaned_content:
+            raise HTTPException(status_code=422, detail="content must not be empty")
+        task.content = cleaned_content
+
+    schedule_changed = (new_trigger_type != task.trigger_type) or (new_run_at != task.run_at)
+    task.trigger_type = new_trigger_type
+    task.run_at = new_run_at
+
+    if payload.room_id is not None:
+        task.room_id = payload.room_id.strip()
+    if payload.task_type is not None:
+        task.task_type = payload.task_type
+    if payload.format_spec is not None:
+        task.format_spec = payload.format_spec.strip()
+    if payload.sources is not None:
+        task.sources = payload.sources.strip()
+    if payload.fallback_bark is not None:
+        task.fallback_bark = payload.fallback_bark
+
+    if schedule_changed and (task.trigger_type == "once" or task.status != "PENDING"):
+        task.status = "PENDING"
+
+    db.commit()
+    db.refresh(task)
+
+    scheduler.cancel_task(task.id)
+    scheduler.register_task(task)
+    return _serialize_task(task, scheduler)
 
 
 @router.delete("/{task_id}", dependencies=[Depends(require_bot_or_admin)])
