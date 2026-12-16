@@ -158,7 +158,10 @@ class ScheduledTask(Base):
     trigger_type = Column(String(16), nullable=False)  # 'once' | 'cron'
     run_at = Column(String(64), nullable=False)
     room_id = Column(String(128), nullable=True, default="")
+    task_type = Column(String(24), nullable=False, default="text")  # 'text' | 'ai_prompt'
     content = Column(Text, nullable=False)
+    format_spec = Column(Text, nullable=True, default="")
+    sources = Column(Text, nullable=True, default="")
     fallback_bark = Column(Boolean, nullable=False, default=True)
     status = Column(String(32), nullable=False, default="PENDING", index=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)

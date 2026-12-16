@@ -160,11 +160,12 @@ class TaskSchedulerService:
             logger.warning("Bark fallback skipped: Bark is not configured")
             return False
         title = "定时提醒（微信降级）" if downgraded else "定时提醒"
+        body = f"[定时任务兜底] {content}" if downgraded else content
         message = NotifyRequest(
             source="wxbot-scheduler",
             level="warning",
             title=title,
-            body=content,
+            body=body,
         )
         try:
             async with self._http_client_factory(BARK_FALLBACK_TIMEOUT_SECONDS) as client:
@@ -181,13 +182,23 @@ class TaskSchedulerService:
             if not task:
                 return None
             room_id = (task.room_id or "").strip()
+            task_type = (task.task_type or "text").strip() or "text"
             content = task.content
+            format_spec = task.format_spec or ""
+            sources = task.sources or ""
             fallback_bark = bool(task.fallback_bark)
 
         new_status = "FAILED"
         if room_id:
             async with self._http_client_factory(WXBOT_TIMEOUT_SECONDS) as client:
-                ok, reason = await send_wxbot_message(room_id, content, client)
+                ok, reason = await send_wxbot_message(
+                    room_id,
+                    content,
+                    client,
+                    task_type=task_type,
+                    format_spec=format_spec,
+                    sources=sources,
+                )
             if ok:
                 new_status = "SENT_WECHAT"
             else:

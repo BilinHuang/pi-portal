@@ -88,6 +88,29 @@ def ensure_schema_migrations():
                     )
                 )
 
+        # 3. Scheduled tasks table migrations for AI prompt templates & sources
+        task_rows = conn.execute(text("PRAGMA table_info(scheduled_tasks);")).fetchall()
+        if task_rows:
+            task_cols = {r[1] for r in task_rows}
+            if "task_type" not in task_cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE scheduled_tasks ADD COLUMN task_type VARCHAR(24) NOT NULL DEFAULT 'text';"
+                    )
+                )
+            if "format_spec" not in task_cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE scheduled_tasks ADD COLUMN format_spec TEXT NOT NULL DEFAULT '';"
+                    )
+                )
+            if "sources" not in task_cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE scheduled_tasks ADD COLUMN sources TEXT NOT NULL DEFAULT '';"
+                    )
+                )
+
 
 def get_db():
     """FastAPI dependency that yields a database session."""

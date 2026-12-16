@@ -123,22 +123,33 @@ async def send_wxbot_message(
     room_id: str,
     content: str,
     client: httpx.AsyncClient,
+    *,
+    task_type: str = "text",
+    format_spec: str = "",
+    sources: str = "",
 ) -> Tuple[bool, str]:
-    """Push a scheduled message to {WIN_BOT_URL}/send with a strict 3-second timeout."""
+    """Push a scheduled message or AI prompt job to {WIN_BOT_URL}/send with a strict 3-second timeout."""
     if not is_wxbot_configured():
         return False, "wxbot_not_configured"
     url = f"{config.WIN_BOT_URL.rstrip('/')}/send"
+    payload = {
+        "room_id": room_id,
+        "task_type": task_type or "text",
+        "content": content,
+        "format_spec": format_spec or "",
+        "sources": sources or "",
+    }
     try:
         response = await asyncio.wait_for(
             client.post(
                 url,
                 headers=_bot_headers(),
-                json={"room_id": room_id, "content": content},
+                json=payload,
                 timeout=WXBOT_TIMEOUT_SECONDS,
             ),
             timeout=WXBOT_TIMEOUT_SECONDS,
         )
-        if response.status_code == 200:
+        if response.status_code in (200, 202):
             return True, "sent_wechat"
         return False, f"http_{response.status_code}"
     except (asyncio.TimeoutError, httpx.TimeoutException):
