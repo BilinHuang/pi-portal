@@ -308,6 +308,20 @@ button {
   padding: 0 1.5rem calc(3rem + env(safe-area-inset-bottom, 0px));
 }
 
+.app-shell.dashboard-shell {
+  --shell-px: clamp(1.25rem, 2.5vw, 2.5rem);
+  max-width: none;
+  width: 100%;
+  padding: 0 var(--shell-px) calc(3rem + env(safe-area-inset-bottom, 0px));
+}
+
+.app-shell.dashboard-shell .top-nav {
+  margin-left: calc(-1 * var(--shell-px));
+  margin-right: calc(-1 * var(--shell-px));
+  padding-left: var(--shell-px);
+  padding-right: var(--shell-px);
+}
+
 /* ---------- Navigation bar ---------- */
 .top-nav {
   position: sticky;
@@ -1832,6 +1846,7 @@ textarea {
 
 @media (max-width: 600px) {
   .app-shell { padding: 0 1rem 2.5rem; }
+  .app-shell.dashboard-shell { --shell-px: 1rem; }
   .top-nav { margin: 0 -1rem 1rem; padding: 0.65rem 1rem; }
   .reg-row-2 { grid-template-columns: 1fr; }
   .widget-section { margin-bottom: 1.5rem; }
@@ -2055,6 +2070,7 @@ textarea {
   padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
 }
 
+:root[data-style="liquid-glass"] .app-shell.dashboard-shell .top-nav,
 :root[data-style="liquid-glass"] .top-nav {
   top: calc(0.75rem + env(safe-area-inset-top, 0px));
   margin: 0 0 1.65rem;
@@ -2578,6 +2594,7 @@ textarea {
   :root[data-style="liquid-glass"] .app-shell {
     padding-top: calc(0.55rem + env(safe-area-inset-top, 0px));
   }
+  :root[data-style="liquid-glass"] .app-shell.dashboard-shell .top-nav,
   :root[data-style="liquid-glass"] .top-nav {
     top: calc(0.55rem + env(safe-area-inset-top, 0px));
     margin: 0 0 1.1rem;
