@@ -129,6 +129,28 @@ def ensure_schema_migrations():
                 )
             )
 
+        # 4. Ensure wxbot-scheduler service card exists on upgraded databases
+        if svc_rows:
+            existing_wxbot = conn.execute(
+                text("SELECT 1 FROM services WHERE slug = 'wxbot-scheduler' LIMIT 1;")
+            ).fetchone()
+            if not existing_wxbot:
+                conn.execute(
+                    text(
+                        "INSERT INTO services "
+                        "(slug, name, description, icon, tier, target_url, open_in_new_tab, sort_order, status, is_enabled, created_at) "
+                        "VALUES (:slug, :name, :desc, :icon, :tier, :url, 0, 5, 'active', 1, CURRENT_TIMESTAMP);"
+                    ),
+                    {
+                        "slug": "wxbot-scheduler",
+                        "name": "微信定时助手",
+                        "desc": "Windows 微信机器人开关控制与 AI 定时推送调度中心（3s 降级 Bark）。",
+                        "icon": "💬",
+                        "tier": "15+",
+                        "url": "/apps/wxbot-scheduler",
+                    },
+                )
+
 
 def get_db():
     """FastAPI dependency that yields a database session."""

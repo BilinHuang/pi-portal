@@ -17,9 +17,6 @@ const Dashboard = {
     const tasks = [this.loadServices()];
     if (this.isAdmin) {
       tasks.push(this.loadAdminSwitchPanel());
-      if (typeof WxBotPanel !== "undefined") {
-        tasks.push(WxBotPanel.refreshAll());
-      }
     }
     await Promise.all(tasks);
   },
@@ -36,7 +33,6 @@ const Dashboard = {
       const menuItemRegister = document.getElementById("menu-item-register");
       const menuItemLogout = document.getElementById("menu-item-logout");
       const adminSwitchPanel = document.getElementById("admin-switch-panel");
-      const wxbotPanel = document.getElementById("wxbot-panel");
       const footerIp = document.getElementById("footer-ip");
 
       if (footerIp && auth.client_ip) {
@@ -68,14 +64,9 @@ const Dashboard = {
 
       if (this.isAdmin) {
         adminSwitchPanel?.classList.remove("hidden");
-        wxbotPanel?.classList.remove("hidden");
         this.applySavedSwitchState();
       } else {
         adminSwitchPanel?.classList.add("hidden");
-        wxbotPanel?.classList.add("hidden");
-        if (typeof WxBotPanel !== "undefined") {
-          WxBotPanel.stopPolling();
-        }
       }
     } catch (err) {
       console.error("Failed to load identity:", err);
@@ -298,6 +289,7 @@ const Dashboard = {
       vault: `<path d="M12 3.2 5 6.3v5.4c0 4.6 3 7.9 7 9.1 4-1.2 7-4.5 7-9.1V6.3l-7-3.1Z"/><circle cx="12" cy="11.2" r="1.6"/><path d="M12 12.8v2.7"/>`,
       tunnel: `<circle cx="10.5" cy="11.5" r="7"/><path d="M3.6 11.5h13.8M10.5 4.6c2 2.1 2 11.7 0 13.8M10.5 4.6c-2 2.1-2 11.7 0 13.8"/><path d="M17.5 13.2 14.3 14.6v2.5c0 2.1 1.4 3.6 3.2 4.2 1.8-.6 3.2-2.1 3.2-4.2v-2.5l-3.2-1.4Z"/>`,
       bolt: `<path d="M13.2 3 5.8 13.2h5.5L10.8 21l7.4-10.2h-5.5L13.2 3Z"/>`,
+      message: `<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>`,
       pen: `<path d="M12 19.5h7.5"/><path d="M16.2 4.3a2.1 2.1 0 0 1 3 3L8 18.5l-4 1 1-4L16.2 4.3Z"/>`,
       book: `<path d="M12 6.2C10.2 5 7.4 4.6 4.5 5v13.2c2.9-.4 5.7 0 7.5 1.3 1.8-1.3 4.6-1.7 7.5-1.3V5c-2.9-.4-5.7 0-7.5 1.2Z"/><path d="M12 6.2v13.3"/>`,
       cinema: `<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m10.2 9.3 5.3 2.7-5.3 2.7V9.3Z"/>`,
@@ -320,6 +312,7 @@ const Dashboard = {
       vaultwarden: "vault",
       "wireguard-panel": "tunnel",
       "pi-power-console": "bolt",
+      "wxbot-scheduler": "message",
       "story-studio": "pen",
       "novel-reader": "book",
       "midnight-cinema": "cinema",
@@ -373,9 +366,9 @@ const Dashboard = {
     };
 
     const key =
+      SLUG_MAP[slug] ||
       EMOJI_MAP[rawIcon] ||
       EMOJI_MAP[cleanIcon] ||
-      SLUG_MAP[slug] ||
       (SVG_PATHS[cleanIcon] ? cleanIcon : null);
 
     if (key && SVG_PATHS[key]) {

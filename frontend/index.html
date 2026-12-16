@@ -69,66 +69,6 @@
       </div>
     </section>
 
-    <!-- WxBot Remote Switch & Scheduled Task Hub (Admin) -->
-    <section class="wxbot-panel hidden" id="wxbot-panel" aria-label="WxBot 控制与定时任务">
-      <div class="wxbot-header">
-        <div class="wxbot-header-left">
-          <h2 class="admin-switch-title">WxBot 控制与定时任务</h2>
-          <span class="wxbot-status-badge wxbot-badge-offline" id="wxbot-status-badge">离线</span>
-        </div>
-        <div class="wxbot-header-actions">
-          <button type="button" class="btn btn-outline wxbot-btn-sm" id="btn-wxbot-toggle" disabled>暂停 / 恢复</button>
-          <button type="button" class="btn btn-outline wxbot-btn-sm" id="btn-wxbot-new-task">+ 新增任务</button>
-          <button type="button" class="btn btn-ghost wxbot-btn-sm" id="btn-wxbot-refresh" title="刷新状态与任务">刷新</button>
-        </div>
-      </div>
-
-      <form class="wxbot-task-form hidden" id="form-wxbot-task">
-        <input type="hidden" id="wxbot-task-edit-id" value="" />
-        <div class="wxbot-form-banner hidden" id="wxbot-form-banner">
-          <span id="wxbot-form-banner-text">编辑任务</span>
-          <button type="button" class="btn-action" id="btn-wxbot-cancel-edit">取消编辑</button>
-        </div>
-        <div class="wxbot-form-row wxbot-form-row-top">
-          <select id="wxbot-task-type" class="admin-select-sm" aria-label="任务类型">
-            <option value="text" selected>纯文本提醒</option>
-            <option value="ai_prompt">AI 定时生成</option>
-          </select>
-          <select id="wxbot-task-trigger" class="admin-select-sm" aria-label="触发类型">
-            <option value="once" selected>一次性 (once)</option>
-            <option value="cron">周期 (cron)</option>
-          </select>
-          <input type="datetime-local" id="wxbot-task-datetime" aria-label="执行时间" required />
-          <input type="text" id="wxbot-task-cron" class="hidden" placeholder="Cron 表达式，如 0 9 * * *" aria-label="Cron 表达式" />
-          <input type="text" id="wxbot-task-room" placeholder="微信群/好友 ID（留空仅推 Bark）" aria-label="目标群或渠道" />
-        </div>
-        <textarea id="wxbot-task-content" rows="2" placeholder="输入到点推送内容..." aria-label="任务内容或指令" required></textarea>
-        <div class="wxbot-ai-fields hidden" id="wxbot-ai-fields">
-          <div class="wxbot-ai-field">
-            <label for="wxbot-task-format">输出格式要求（format_spec，选填）</label>
-            <textarea id="wxbot-task-format" rows="2" placeholder="如：分条列出、不带多余寒暄、保留两位小数"></textarea>
-          </div>
-          <div class="wxbot-ai-field">
-            <label for="wxbot-task-sources">指定信源（sources，选填）</label>
-            <textarea id="wxbot-task-sources" rows="2" placeholder="如：XE / Google 实时汇率、中行现汇卖出价"></textarea>
-          </div>
-        </div>
-        <div class="wxbot-form-footer">
-          <label class="wxbot-checkbox">
-            <input type="checkbox" id="wxbot-task-bark" checked />
-            <span>失败 3s 内降级 Bark</span>
-          </label>
-          <div class="wxbot-form-footer-actions">
-            <button type="button" class="btn btn-ghost wxbot-btn-sm hidden" id="btn-wxbot-cancel-footer">取消</button>
-            <button type="submit" class="btn btn-accent wxbot-btn-sm" id="btn-wxbot-submit">添加任务</button>
-          </div>
-        </div>
-      </form>
-
-      <div class="wxbot-tasks-list" id="wxbot-tasks-list">
-        <div class="wxbot-empty">正在加载定时任务...</div>
-      </div>
-    </section>
 
     <!-- Dynamic Services Section -->
     <main class="services-container" id="services-container">
@@ -671,8 +611,7 @@
 
   <script src="/static/js/api.js?v=3.3"></script>
   <script src="/static/js/clock.js?v=3.0"></script>
-  <script src="/static/js/wxbot.js?v=1.1"></script>
-  <script src="/static/js/dashboard.js?v=3.3"></script>
+  <script src="/static/js/dashboard.js?v=3.4"></script>
   <script src="/static/js/auth.js?v=3.3"></script>
 </body>
 </html>

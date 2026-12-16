@@ -39,6 +39,7 @@ SLUG_SF_SYMBOLS: Dict[str, str] = {
     "vaultwarden": "lock.shield.fill",
     "wireguard-panel": "network.badge.shield.half.filled",
     "pi-power-console": "bolt.fill",
+    "wxbot-scheduler": "message.badge.waveform.fill",
     "story-studio": "pencil.and.scribble",
     "novel-reader": "book.pages.fill",
     "midnight-cinema": "play.tv.fill",
@@ -393,6 +394,23 @@ def _build_descriptor(service: Service, identity: CurrentIdentity) -> Dict[str, 
             },
             "config": {
                 "idle_presets": ["5m", "10m", "15m", "30m", "1h"],
+            },
+        }
+
+    if slug == "wxbot-scheduler":
+        return {
+            **base,
+            "template": "wxbot_scheduler",
+            "endpoints": {
+                "status": "/api/wxbot/status",
+                "toggle": "/api/wxbot/toggle",
+                "tasks": "/api/tasks",
+                "task_item": "/api/tasks/{id}",
+            },
+            "config": {
+                "can_manage": identity.is_admin,
+                "default_timezone": "Australia/Sydney",
+                "web_fallback": True,
             },
         }
 

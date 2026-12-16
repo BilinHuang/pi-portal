@@ -204,6 +204,7 @@ class NativeApiTests(unittest.IsolatedAsyncioTestCase):
             "vaultwarden": ("vault_console", "15+"),
             "wireguard-panel": ("tunnel_proxy_console", "15+"),
             "pi-power-console": ("power_console", "15+"),
+            "wxbot-scheduler": ("wxbot_scheduler", "15+"),
             "midnight-cinema": ("video_library", "18+"),
             "secret-archive": ("file_vault", "18+"),
         }

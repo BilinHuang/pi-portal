@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>__SERVICE_NAME__ — Pi 5</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=3.7" />
+  <script src="/static/js/appearance.js?v=2"></script>
+  <style>
+    .wx-shell { max-width: 960px; padding-top: 1.5rem; padding-bottom: 3rem; }
+    .wx-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .wx-title-group { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+    .wx-title-group .large-title { margin-bottom: 0; }
+    .wx-actions { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .wx-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.38rem;
+      padding: 0.24rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .wx-status-badge::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .wx-badge-running { background: rgba(52, 199, 89, 0.14); color: #248a3d; }
+    .wx-badge-paused { background: rgba(255, 159, 10, 0.14); color: #b25000; }
+    .wx-badge-game { background: rgba(175, 82, 222, 0.14); color: #8944ab; }
+    .wx-badge-offline { background: var(--fill-soft); color: var(--text-muted); }
+    @media (prefers-color-scheme: dark) {
+      :root[data-theme="auto"] .wx-badge-running { color: #30d158; }
+      :root[data-theme="auto"] .wx-badge-paused { color: #ff9f0a; }
+      :root[data-theme="auto"] .wx-badge-game { color: #bf5af2; }
+    }
+    :root[data-theme="dark"] .wx-badge-running { color: #30d158; }
+    :root[data-theme="dark"] .wx-badge-paused { color: #ff9f0a; }
+    :root[data-theme="dark"] .wx-badge-game { color: #bf5af2; }
+
+    .wx-filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-bottom: 0.85rem;
+    }
+    .wx-filter-pills { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+    .wx-filter-pill {
+      background: var(--fill-soft);
+      color: var(--text-muted);
+      border: none;
+      border-radius: 999px;
+      padding: 0.3rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .wx-filter-pill.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .wx-form-card { margin-bottom: 1.1rem; }
+    .wx-form-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.45rem 0.75rem;
+      margin-bottom: 0.75rem;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .wx-form-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 0.65rem;
+    }
+    .wx-form-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 0.65rem;
+    }
+    @media (max-width: 720px) {
+      .wx-form-grid, .wx-form-grid-2 { grid-template-columns: 1fr; }
+    }
+    .wx-field label {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-bottom: 0.28rem;
+      font-weight: 500;
+    }
+    .wx-field input,
+    .wx-field select,
+    .wx-field textarea {
+      width: 100%;
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctl);
+      padding: 0.48rem 0.7rem;
+      color: var(--text-main);
+      font-size: 0.86rem;
+      font-family: inherit;
+      outline: none;
+    }
+    .wx-field input:focus,
+    .wx-field select:focus,
+    .wx-field textarea:focus {
+      background: var(--bg-card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .wx-form-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-top: 0.65rem;
+    }
+    .wx-checkbox {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.84rem;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .wx-task-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.85rem;
+      padding: 0.9rem 1rem;
+      flex-wrap: wrap;
+    }
+    .wx-task-main { flex: 1 1 360px; min-width: 0; }
+    .wx-task-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.42rem;
+      margin-bottom: 0.38rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .wx-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.14rem 0.48rem;
+      border-radius: 6px;
+      font-size: 0.73rem;
+      font-weight: 600;
+    }
+    .wx-pill-ai { background: rgba(175, 82, 222, 0.14); color: #8944ab; }
+    .wx-pill-text { background: var(--fill-soft); color: var(--text-muted); }
+    .wx-pill-type { background: var(--accent-soft); color: var(--accent); }
+    .wx-pill-tz { background: var(--fill-soft); color: var(--text-muted); font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+    .wx-task-time { font-weight: 600; color: var(--text-main); font-variant-numeric: tabular-nums; }
+    .wx-task-target {
+      font-weight: 600;
+      color: var(--text-main);
+      border-bottom: 1px dashed rgba(128, 128, 128, 0.35);
+      cursor: default;
+    }
+    .wx-task-content {
+      font-size: 0.92rem;
+      line-height: 1.5;
+      color: var(--text-main);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .wx-task-ai-meta {
+      margin-top: 0.42rem;
+      padding: 0.42rem 0.65rem;
+      border-radius: 8px;
+      background: var(--fill-soft);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+    }
+    .wx-task-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-shrink: 0;
+    }
+    .wx-status-pill {
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+    .wx-st-pending { background: var(--accent-soft); color: var(--accent); }
+    .wx-st-wechat { background: rgba(52, 199, 89, 0.14); color: #248a3d; }
+    .wx-st-bark { background: rgba(255, 159, 10, 0.14); color: #b25000; }
+    .wx-st-failed { background: rgba(255, 59, 48, 0.14); color: #d70015; }
+    @media (prefers-color-scheme: dark) {
+      :root[data-theme="auto"] .wx-pill-ai { color: #bf5af2; }
+      :root[data-theme="auto"] .wx-st-wechat { color: #30d158; }
+      :root[data-theme="auto"] .wx-st-bark { color: #ff9f0a; }
+      :root[data-theme="auto"] .wx-st-failed { color: #ff453a; }
+    }
+    :root[data-theme="dark"] .wx-pill-ai { color: #bf5af2; }
+    :root[data-theme="dark"] .wx-st-wechat { color: #30d158; }
+    :root[data-theme="dark"] .wx-st-bark { color: #ff9f0a; }
+    :root[data-theme="dark"] .wx-st-failed { color: #ff453a; }
+
+    .wx-empty {
+      padding: 2rem 1rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <nav class="page-nav"><a class="back-link" href="/">返回</a></nav>
+
+  <main class="app-shell wx-shell">
+    <div class="wx-topbar">
+      <div class="wx-title-group">
+        <h1 class="large-title">__SERVICE_NAME__</h1>
+        <span class="wx-status-badge wx-badge-offline" id="wx-status-badge">离线</span>
+      </div>
+      <div class="wx-actions">
+        <button type="button" class="btn btn-outline" id="btn-wx-toggle" disabled>暂停 / 恢复</button>
+        <button type="button" class="btn btn-accent" id="btn-wx-new">+ 新增任务</button>
+        <button type="button" class="btn btn-ghost" id="btn-wx-refresh">刷新</button>
+      </div>
+    </div>
+
+    <p class="group-footnote" style="margin-top:-0.35rem;margin-bottom:1rem;">
+      Windows 微信机器人远程开关与定时任务调度中心 · 到点优先推送微信（3 秒超时自动降级 Bark），支持纯文本提醒与 AI 定时生成模板。
+    </p>
+
+    <section class="card wx-form-card hidden" id="wx-form-card">
+      <form id="form-wx-task">
+        <div class="wx-form-banner hidden" id="wx-form-banner">
+          <span id="wx-form-banner-text">正在编辑任务</span>
+          <button type="button" class="btn-action" id="btn-wx-cancel-edit">取消编辑</button>
+        </div>
+
+        <div class="wx-form-grid">
+          <div class="wx-field">
+            <label for="wx-task-type">任务类型</label>
+            <select id="wx-task-type">
+              <option value="text" selected>纯文本提醒 (text)</option>
+              <option value="ai_prompt">AI 定时生成 (ai_prompt)</option>
+            </select>
+          </div>
+          <div class="wx-field">
+            <label for="wx-task-trigger">触发方式</label>
+            <select id="wx-task-trigger">
+              <option value="once" selected>一次性 (once)</option>
+              <option value="cron">周期 (cron)</option>
+            </select>
+          </div>
+          <div class="wx-field">
+            <label for="wx-task-tz">调度时区</label>
+            <select id="wx-task-tz">
+              <option value="Australia/Sydney" selected>Australia/Sydney (悉尼)</option>
+              <option value="Asia/Shanghai">Asia/Shanghai (上海/北京)</option>
+              <option value="Asia/Tokyo">Asia/Tokyo (东京)</option>
+              <option value="UTC">UTC</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="wx-form-grid">
+          <div class="wx-field">
+            <label for="wx-task-datetime" id="wx-time-label">执行时间</label>
+            <input type="datetime-local" id="wx-task-datetime" required />
+            <input type="text" id="wx-task-cron" class="hidden" placeholder="5 位 Cron，如 0 9 * * *" />
+          </div>
+          <div class="wx-field">
+            <label for="wx-task-room-name">推送对象名称（展示名）</label>
+            <input type="text" id="wx-task-room-name" placeholder="如 Billy 或 松江区睡觉集中营" />
+          </div>
+          <div class="wx-field">
+            <label for="wx-task-room-id">微信 ID / 群 ID（留空仅推 Bark）</label>
+            <input type="text" id="wx-task-room-id" placeholder="如 wxid_... 或 ...@chatroom" />
+          </div>
+        </div>
+
+        <div class="wx-field" style="margin-bottom:0.65rem;">
+          <label for="wx-task-content" id="wx-content-label">提醒内容</label>
+          <textarea id="wx-task-content" rows="2" placeholder="输入到点推送内容..." required></textarea>
+        </div>
+
+        <div class="wx-form-grid-2 hidden" id="wx-ai-fields">
+          <div class="wx-field">
+            <label for="wx-task-format">输出格式要求（format_spec，选填）</label>
+            <textarea id="wx-task-format" rows="2" placeholder="如：分条列出、不带多余寒暄、保留两位小数"></textarea>
+          </div>
+          <div class="wx-field">
+            <label for="wx-task-sources">指定信源（sources，选填，逗号或换行分隔）</label>
+            <textarea id="wx-task-sources" rows="2" placeholder="如：XE 实时汇率、中行现汇卖出价"></textarea>
+          </div>
+        </div>
+
+        <div class="wx-form-footer">
+          <label class="wx-checkbox">
+            <input type="checkbox" id="wx-task-bark" checked />
+            <span>微信超时 / 离线 / 503 时 3s 内自动降级 Bark 推送</span>
+          </label>
+          <div style="display:flex;gap:0.45rem;">
+            <button type="button" class="btn btn-ghost" id="btn-wx-cancel">取消</button>
+            <button type="submit" class="btn btn-accent" id="btn-wx-submit">添加任务</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <div class="wx-filter-bar">
+      <div class="wx-filter-pills" id="wx-filter-pills">
+        <button type="button" class="wx-filter-pill active" data-filter="all">全部</button>
+        <button type="button" class="wx-filter-pill" data-filter="pending">待执行</button>
+        <button type="button" class="wx-filter-pill" data-filter="cron">周期任务</button>
+        <button type="button" class="wx-filter-pill" data-filter="ai_prompt">AI 定时生成</button>
+      </div>
+      <span class="secondary" id="wx-task-count" style="font-size:0.8rem;">0 个任务</span>
+    </div>
+
+    <div class="list-group" id="wx-tasks-list">
+      <div class="wx-empty">正在加载定时任务...</div>
+    </div>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    const App = {
+      status: { online: false, enabled: false, game_mode: false, busy: false },
+      tasks: [],
+      tasksById: new Map(),
+      editingId: null,
+      filter: "all",
+      pollTimer: null,
+
+      init() {
+        document.getElementById("btn-wx-toggle").addEventListener("click", () => this.handleToggle());
+        document.getElementById("btn-wx-refresh").addEventListener("click", () => this.refreshAll(true));
+        document.getElementById("btn-wx-new").addEventListener("click", () => this.handleNewBtn());
+        document.getElementById("btn-wx-cancel").addEventListener("click", () => this.cancelEdit());
+        document.getElementById("btn-wx-cancel-edit").addEventListener("click", () => this.cancelEdit());
+        document.getElementById("wx-task-trigger").addEventListener("change", () => this.syncTriggerInputs());
+        document.getElementById("wx-task-type").addEventListener("change", () => this.syncTaskTypeInputs());
+        document.getElementById("form-wx-task").addEventListener("submit", (e) => this.handleSubmit(e));
+
+        document.querySelectorAll("#wx-filter-pills .wx-filter-pill").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            this.filter = btn.dataset.filter || "all";
+            document.querySelectorAll("#wx-filter-pills .wx-filter-pill").forEach((b) => {
+              b.classList.toggle("active", b === btn);
+            });
+            this.renderTasks();
+          });
+        });
+
+        this.syncTriggerInputs();
+        this.syncTaskTypeInputs();
+        this.setDefaultDateTime(true);
+        this.refreshAll(false);
+        this.pollTimer = setInterval(() => {
+          if (!document.hidden) this.refreshStatus();
+        }, 30000);
+      },
+
+      esc(s) {
+        return String(s || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      },
+
+      toast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.remove("hidden");
+        clearTimeout(window.__wxToastTimer);
+        window.__wxToastTimer = setTimeout(() => el.classList.add("hidden"), 2500);
+      },
+
+      async api(url, opts = {}) {
+        const res = await fetch(url, {
+          credentials: "include",
+          headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+          ...opts,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        return data;
+      },
+
+      toLocalDateTimeInput(dateObj) {
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+      },
+
+      setDefaultDateTime(force = false) {
+        const input = document.getElementById("wx-task-datetime");
+        if (!force && input.value) return;
+        input.value = this.toLocalDateTimeInput(new Date(Date.now() + 10 * 60 * 1000));
+      },
+
+      handleNewBtn() {
+        const card = document.getElementById("wx-form-card");
+        if (this.editingId !== null) {
+          this.resetForm();
+          this.toggleForm(true);
+          return;
+        }
+        this.toggleForm(card.classList.contains("hidden"));
+      },
+
+      toggleForm(show) {
+        const card = document.getElementById("wx-form-card");
+        const btn = document.getElementById("btn-wx-new");
+        card.classList.toggle("hidden", !show);
+        btn.textContent = show ? "收起表单" : "+ 新增任务";
+        if (show) this.setDefaultDateTime(false);
+        else if (this.editingId !== null) this.resetForm();
+      },
+
+      syncTriggerInputs() {
+        const trigger = document.getElementById("wx-task-trigger").value;
+        const dt = document.getElementById("wx-task-datetime");
+        const cron = document.getElementById("wx-task-cron");
+        const label = document.getElementById("wx-time-label");
+        dt.classList.toggle("hidden", trigger !== "once");
+        dt.required = trigger === "once";
+        cron.classList.toggle("hidden", trigger !== "cron");
+        cron.required = trigger === "cron";
+        label.textContent = trigger === "cron" ? "Cron 表达式（5 位）" : "执行时间";
+      },
+
+      syncTaskTypeInputs() {
+        const type = document.getElementById("wx-task-type").value;
+        const isAi = type === "ai_prompt";
+        document.getElementById("wx-ai-fields").classList.toggle("hidden", !isAi);
+        document.getElementById("wx-content-label").textContent = isAi ? "AI 生成指令" : "提醒内容";
+        document.getElementById("wx-task-content").placeholder = isAi
+          ? "输入 AI 生成指令，如：播报今日澳元兑人民币汇率并附简要趋势..."
+          : "输入到点推送内容...";
+      },
+
+      resetForm() {
+        this.editingId = null;
+        document.getElementById("wx-form-banner").classList.add("hidden");
+        document.getElementById("btn-wx-submit").textContent = "添加任务";
+        document.getElementById("wx-task-type").value = "text";
+        document.getElementById("wx-task-trigger").value = "once";
+        document.getElementById("wx-task-tz").value = "Australia/Sydney";
+        document.getElementById("wx-task-cron").value = "";
+        document.getElementById("wx-task-room-name").value = "";
+        document.getElementById("wx-task-room-id").value = "";
+        document.getElementById("wx-task-content").value = "";
+        document.getElementById("wx-task-format").value = "";
+        document.getElementById("wx-task-sources").value = "";
+        document.getElementById("wx-task-bark").checked = true;
+        this.setDefaultDateTime(true);
+        this.syncTriggerInputs();
+        this.syncTaskTypeInputs();
+      },
+
+      cancelEdit() {
+        this.resetForm();
+        this.toggleForm(false);
+      },
+
+      startEdit(id) {
+        const item = this.tasksById.get(Number(id));
+        if (!item) return this.toast("未找到任务，请刷新重试");
+
+        this.editingId = item.id;
+        document.getElementById("wx-form-banner-text").textContent = `正在编辑任务 #${item.id}`;
+        document.getElementById("wx-form-banner").classList.remove("hidden");
+        document.getElementById("btn-wx-submit").textContent = "保存修改";
+        document.getElementById("wx-task-type").value = item.task_type === "ai_prompt" ? "ai_prompt" : "text";
+        document.getElementById("wx-task-trigger").value = item.trigger_type === "cron" ? "cron" : "once";
+
+        const tzSel = document.getElementById("wx-task-tz");
+        const tzVal = item.timezone || "Australia/Sydney";
+        if (!Array.from(tzSel.options).some((o) => o.value === tzVal)) {
+          tzSel.add(new Option(tzVal, tzVal));
+        }
+        tzSel.value = tzVal;
+
+        if (item.trigger_type === "cron") {
+          document.getElementById("wx-task-cron").value = item.run_at || "";
+        } else {
+          const parsed = new Date(item.run_at || "");
+          document.getElementById("wx-task-datetime").value = Number.isNaN(parsed.getTime())
+            ? (item.run_at || "").slice(0, 16)
+            : this.toLocalDateTimeInput(parsed);
+        }
+
+        document.getElementById("wx-task-room-name").value = item.room_name || "";
+        document.getElementById("wx-task-room-id").value = item.room_id || "";
+        document.getElementById("wx-task-content").value = item.content || "";
+        document.getElementById("wx-task-format").value = item.format_spec || "";
+        const srcText = Array.isArray(item.sources) ? item.sources.join("、") : (item.sources || "");
+        document.getElementById("wx-task-sources").value = srcText;
+        document.getElementById("wx-task-bark").checked = Boolean(item.fallback_bark);
+
+        this.syncTriggerInputs();
+        this.syncTaskTypeInputs();
+        this.toggleForm(true);
+        document.getElementById("wx-form-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      },
+
+      async refreshAll(showToast = false) {
+        await Promise.all([this.refreshStatus(), this.loadTasks()]);
+        if (showToast) this.toast("状态与任务已刷新");
+      },
+
+      async refreshStatus() {
+        try {
+          const data = await this.api("/api/wxbot/status");
+          this.status.online = Boolean(data.online);
+          this.status.enabled = Boolean(data.enabled);
+          this.status.game_mode = Boolean(data.game_mode);
+        } catch (_) {
+          this.status.online = false;
+          this.status.enabled = false;
+          this.status.game_mode = false;
+        }
+        this.renderStatus();
+      },
+
+      renderStatus() {
+        const badge = document.getElementById("wx-status-badge");
+        const btn = document.getElementById("btn-wx-toggle");
+        badge.className = "wx-status-badge";
+        if (!this.status.online) {
+          badge.classList.add("wx-badge-offline");
+          badge.textContent = "离线";
+          btn.disabled = true;
+          btn.textContent = "暂停 / 恢复";
+          btn.className = "btn btn-outline";
+          return;
+        }
+        if (this.status.game_mode) {
+          badge.classList.add("wx-badge-game");
+          badge.textContent = "游戏静默中";
+        } else if (this.status.enabled) {
+          badge.classList.add("wx-badge-running");
+          badge.textContent = "在线运行";
+        } else {
+          badge.classList.add("wx-badge-paused");
+          badge.textContent = "已暂停";
+        }
+        btn.disabled = this.status.busy;
+        btn.textContent = this.status.enabled ? "暂停" : "恢复";
+        btn.className = this.status.enabled ? "btn btn-outline" : "btn btn-accent";
+      },
+
+      async handleToggle() {
+        if (!this.status.online || this.status.busy) return;
+        const nextEnabled = !this.status.enabled;
+        this.status.busy = true;
+        this.renderStatus();
+        try {
+          const res = await this.api("/api/wxbot/toggle", {
+            method: "POST",
+            body: JSON.stringify({ enabled: nextEnabled }),
+          });
+          this.status.online = Boolean(res.online);
+          this.status.enabled = Boolean(res.enabled);
+          if (typeof res.game_mode === "boolean") this.status.game_mode = res.game_mode;
+          this.toast(this.status.enabled ? "WxBot 已恢复运行" : "WxBot 已暂停");
+        } catch (err) {
+          this.toast(err.message || "切换失败");
+          await this.refreshStatus();
+        } finally {
+          this.status.busy = false;
+          this.renderStatus();
+        }
+      },
+
+      async loadTasks() {
+        try {
+          const data = await this.api("/api/tasks?limit=100");
+          this.tasks = data.items || [];
+          this.tasksById.clear();
+          this.tasks.forEach((item) => this.tasksById.set(Number(item.id), item));
+          this.renderTasks();
+        } catch (err) {
+          document.getElementById("wx-tasks-list").innerHTML =
+            `<div class="wx-empty">任务加载失败：${this.esc(err.message)}</div>`;
+        }
+      },
+
+      formatCronHuman(expr) {
+        const parts = String(expr || "").trim().split(/\s+/);
+        if (parts.length !== 5) return `Cron: ${expr}`;
+        const [min, hour, dom, mon, dow] = parts;
+        const pad2 = (s) => s.padStart(2, "0");
+        const isNum = (s) => /^\d+$/.test(s);
+        if (min.startsWith("*/") && hour === "*" && dom === "*" && mon === "*" && dow === "*") {
+          return `每 ${min.slice(2)} 分钟`;
+        }
+        if (isNum(min) && hour.startsWith("*/") && dom === "*" && mon === "*" && dow === "*") {
+          return `每 ${hour.slice(2)} 小时 (:${pad2(min)})`;
+        }
+        if (isNum(min) && isNum(hour) && mon === "*") {
+          const hhmm = `${pad2(hour)}:${pad2(min)}`;
+          if (dom === "*" && dow === "*") return `每天 ${hhmm}`;
+          if (dom === "*" && (dow === "1-5" || dow === "mon-fri")) return `工作日 ${hhmm}`;
+          if (dom === "*" && (dow === "0,6" || dow === "6,0" || dow === "sat,sun")) return `周末 ${hhmm}`;
+          if (dom === "*" && /^[0-7]$/.test(dow)) {
+            const names = ["日", "一", "二", "三", "四", "五", "六", "日"];
+            return `每周${names[Number(dow)]} ${hhmm}`;
+          }
+          if (isNum(dom) && dow === "*") return `每月 ${dom} 日 ${hhmm}`;
+        }
+        return `Cron: ${expr}`;
+      },
+
+      formatRunAt(item) {
+        if (item.trigger_type === "cron") {
+          const human = this.formatCronHuman(item.run_at);
+          return { primary: human, raw: human.startsWith("Cron:") ? "" : item.run_at };
+        }
+        const raw = item.run_at || "";
+        const parsed = new Date(raw);
+        if (!Number.isNaN(parsed.getTime())) {
+          const pad = (n) => String(n).padStart(2, "0");
+          const hhmm = `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+          const now = new Date();
+          const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+          const tom = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+          const tomKey = `${tom.getFullYear()}-${tom.getMonth()}-${tom.getDate()}`;
+          const itemKey = `${parsed.getFullYear()}-${parsed.getMonth()}-${parsed.getDate()}`;
+          if (itemKey === todayKey) return { primary: `今天 ${hhmm}`, raw: "" };
+          if (itemKey === tomKey) return { primary: `明天 ${hhmm}`, raw: "" };
+          return {
+            primary: `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${hhmm}`,
+            raw: "",
+          };
+        }
+        return { primary: raw.replace("T", " ").slice(0, 16), raw: "" };
+      },
+
+      renderStatusPill(status) {
+        const map = {
+          PENDING: { label: "待执行", cls: "wx-st-pending" },
+          SENT_WECHAT: { label: "微信已发", cls: "wx-st-wechat" },
+          FALLBACK_BARK: { label: "Bark 兜底", cls: "wx-st-bark" },
+          FAILED: { label: "发送失败", cls: "wx-st-failed" },
+        };
+        const meta = map[status] || { label: status || "未知", cls: "wx-st-pending" };
+        return `<span class="wx-status-pill ${meta.cls}">${this.esc(meta.label)}</span>`;
+      },
+
+      renderTasks() {
+        const filtered = this.tasks.filter((item) => {
+          if (this.filter === "pending") return item.status === "PENDING";
+          if (this.filter === "cron") return item.trigger_type === "cron";
+          if (this.filter === "ai_prompt") return item.task_type === "ai_prompt";
+          return true;
+        });
+
+        document.getElementById("wx-task-count").textContent = `${filtered.length} 个任务`;
+        const listEl = document.getElementById("wx-tasks-list");
+        if (filtered.length === 0) {
+          listEl.innerHTML = `<div class="wx-empty">当前筛选下暂无定时任务。</div>`;
+          return;
+        }
+
+        listEl.innerHTML = filtered.map((item) => {
+          const timeInfo = this.formatRunAt(item);
+          const isAi = item.task_type === "ai_prompt";
+          const targetLabel = item.room_name || item.room_id || "仅 Bark 推送";
+          const targetTitle = item.room_id ? `title="${this.esc(item.room_id)}"` : "";
+          const sourcesText = Array.isArray(item.sources)
+            ? item.sources.join("、")
+            : (item.sources || "");
+
+          const aiMeta = [];
+          if (isAi && item.format_spec) {
+            aiMeta.push(`<span><strong>格式：</strong>${this.esc(item.format_spec)}</span>`);
+          }
+          if (isAi && sourcesText) {
+            aiMeta.push(`<span><strong>信源：</strong>${this.esc(sourcesText)}</span>`);
+          }
+
+          return `
+            <div class="wx-task-row">
+              <div class="wx-task-main">
+                <div class="wx-task-meta">
+                  <span class="wx-pill ${isAi ? "wx-pill-ai" : "wx-pill-text"}">${isAi ? "AI 生成" : "纯文本"}</span>
+                  <span class="wx-pill wx-pill-type">${item.trigger_type === "cron" ? "周期" : "一次"}</span>
+                  <span class="wx-task-time">${this.esc(timeInfo.primary)}</span>
+                  ${timeInfo.raw ? `<span class="wx-pill wx-pill-tz">${this.esc(timeInfo.raw)}</span>` : ""}
+                  <span class="wx-pill wx-pill-tz">${this.esc(item.timezone || "Australia/Sydney")}</span>
+                  <span class="wx-task-target" ${targetTitle}>${this.esc(targetLabel)}</span>
+                  ${item.room_id && item.fallback_bark ? `<span>· Bark 保底</span>` : ""}
+                </div>
+                <div class="wx-task-content">${this.esc(item.content)}</div>
+                ${aiMeta.length ? `<div class="wx-task-ai-meta">${aiMeta.join("")}</div>` : ""}
+              </div>
+              <div class="wx-task-actions">
+                ${this.renderStatusPill(item.status)}
+                <button type="button" class="btn-action" onclick="App.startEdit(${item.id})">编辑</button>
+                <button type="button" class="btn-danger-sm" onclick="App.handleDelete(${item.id})">删除</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      },
+
+      async handleSubmit(event) {
+        event.preventDefault();
+        const task_type = document.getElementById("wx-task-type").value;
+        const trigger_type = document.getElementById("wx-task-trigger").value;
+        const timezone = document.getElementById("wx-task-tz").value || "Australia/Sydney";
+        const dtVal = document.getElementById("wx-task-datetime").value.trim();
+        const cronVal = document.getElementById("wx-task-cron").value.trim();
+        const room_name = document.getElementById("wx-task-room-name").value.trim();
+        const room_id = document.getElementById("wx-task-room-id").value.trim();
+        const content = document.getElementById("wx-task-content").value.trim();
+        const format_spec = task_type === "ai_prompt"
+          ? document.getElementById("wx-task-format").value.trim()
+          : "";
+        const sources = task_type === "ai_prompt"
+          ? document.getElementById("wx-task-sources").value.trim()
+          : "";
+        const fallback_bark = Boolean(document.getElementById("wx-task-bark").checked);
+
+        let run_at = cronVal;
+        if (trigger_type === "once") {
+          if (!dtVal) return this.toast("请选择执行时间");
+          const parsed = new Date(dtVal);
+          run_at = Number.isNaN(parsed.getTime()) ? dtVal : parsed.toISOString();
+        }
+        if (!run_at || !content) return this.toast("请填写时间与任务内容");
+
+        const payload = {
+          trigger_type,
+          run_at,
+          timezone,
+          room_id,
+          room_name,
+          task_type,
+          content,
+          format_spec,
+          sources,
+          fallback_bark,
+        };
+
+        try {
+          if (this.editingId !== null) {
+            await this.api(`/api/tasks/${this.editingId}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            this.toast(`任务 #${this.editingId} 已更新`);
+          } else {
+            await this.api("/api/tasks", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            });
+            this.toast("定时任务已创建");
+          }
+          this.resetForm();
+          this.toggleForm(false);
+          await this.loadTasks();
+        } catch (err) {
+          this.toast(err.message || "保存失败");
+        }
+      },
+
+      async handleDelete(id) {
+        try {
+          await this.api(`/api/tasks/${id}`, { method: "DELETE" });
+          if (this.editingId === Number(id)) this.cancelEdit();
+          this.toast("任务已删除");
+          await this.loadTasks();
+        } catch (err) {
+          this.toast(err.message || "删除失败");
+        }
+      },
+    };
+
+    App.init();
+  </script>
+</body>
+</html>

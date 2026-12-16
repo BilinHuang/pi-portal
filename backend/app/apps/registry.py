@@ -26,6 +26,7 @@ from . import (
     smart_home_hub,
     vaultwarden,
     wireguard_panel,
+    wxbot_scheduler,
 )
 
 
@@ -176,6 +177,18 @@ APP_REGISTRY: Tuple[AppSpec, ...] = (
         open_in_new_tab=False,
         router=pi_power_console.router,
         render_page=pi_power_console.render_page,
+    ),
+    AppSpec(
+        slug="wxbot-scheduler",
+        name="微信定时助手",
+        description="Windows 微信机器人开关控制与 AI 定时推送调度中心（3s 降级 Bark）。",
+        icon="💬",
+        tier="15+",
+        status="active",
+        sort_order=5,
+        open_in_new_tab=False,
+        router=wxbot_scheduler.router,
+        render_page=wxbot_scheduler.render_page,
     ),
     AppSpec(
         slug="midnight-cinema",
