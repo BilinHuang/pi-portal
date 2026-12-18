@@ -34,7 +34,8 @@
 | `persona_preset` | `string` | 见 2.2 表 | `"default"` | 快捷人设预设模板 |
 | `persona_prompt` | `string` | 最长 2000 字 | `""` | 自由文本人设（**怎么说话**，如“嘴毒损友、爱阴阳怪气吐槽，正经问题靠谱答”） |
 | `reply_rules` | `string` | 最长 2000 字 | `""` | **群专属回复/触发规则（什么时候回复、什么时候闭嘴别打扰）**，同时注入 L1 意图路由（高优先级触发/静默边界）与 L2/L3 生成提示。示例：<br>• `吹水吐槽可以积极回复，聊工作和正事时不插嘴`<br>• `群里冷场重启话题时主动暖场接一句；有人撩妹聊得开心时干脆别打扰`<br>• `群里有人撩妹气氛很好时自然进来神助攻帮腔` |
-| `style_card` | `string \| object \| array \| null` | 文本 ≤4000 字 / JSON ≤6000 字 | `""` | **预留人物画像卡**：支持直接传 plain text 字符串或结构化 JSON，自动安全注入 Prompt |
+| `style_card_id` | `string` | 最长 80 字 | `""` | **当前绑定的预设画像卡 ID**（如 `"yc"` / `"tyc"` / `"billy"`）。若后台只传 `style_card_id` 而省略 `style_card`，`wxbot` 会自动从本地画像卡库填充对应正文；传 `""` 则清空模仿模式 |
+| `style_card` | `string \| object \| array \| null` | 文本 ≤4000 字 / JSON ≤6000 字 | `""` | **当前生效的人物画像卡内容**：支持纯文本或 JSON；用微信 `/你是yc` 切换时会自动写入 `style_card_id` 与 `style_card` 并回写树莓派 |
 | `max_reply_chars` | `integer \| null` | `40` ~ `800` 或 `null` | `null` | 单群回复字数上限覆盖；`null` 沿用全局 `220` |
 | `updated_at` | `string` | ISO8601 字符串 | `""` | 最近更新时间 |
 
@@ -202,6 +203,161 @@
 | `/temp <0~1.5\|default>` | `/temperature`, `/温度` | `/temp 0.9` 或 `/temp default` |
 | `/人设 <预设或描述\|清空>` | `/persona` | `/人设 嘴毒`、`/人设 毒舌损友但正经事靠谱`、`/人设 清空` |
 | `/规则 <描述\|+追加\|清空>` | `/rule`, `/replyrule` | `/规则 吹水回复，聊工作不插嘴`、`/规则 + 冷场时暖场`、`/规则 清空` |
+| `/你是<名字>` | `/模仿<名>`, `/扮演<名>`, `/mimic <名>` | `/你是yc`（新）、`/你是tyc`（早）、`/你是billy`（自动写入 `style_card_id` + `style_card` 并回写树莓派） |
+| `/画像卡` | `/cards`, `/你是` | 查看当前已收录的全部预设画像卡与可用别名 |
+| `/做回自己` | `/退出扮演`, `/退出模仿`, `/你是默认` | 清空当前聊天的 `style_card_id` 与 `style_card` 并回写树莓派 |
 | `/bot <on\|off>` | `/开关 <开\|关>` | 开关当前聊天的机器人回复（关闭后仍可发 `/bot on` 重新开启） |
 | `/set <项> <值>` | — | 万能合并写法：`/set enthusiasm 70`、`/set rule ...`、`/set max_chars 180`、`/set reset` |
 | `/重置设定` | `/resetconfig` | 一键清空当前聊天独立覆盖，恢复继承 `defaults` |
+
+---
+
+## 6. 群记忆查询与管理接口（Windows `:8765`，供树莓派后台访问）
+
+所有接口复用同一鉴权头 `Authorization: Bearer <BOT_API_TOKEN>`，直接读写 `d:\wxbot\data\group_memories\<room_id>.json`（线程安全 + 原子落盘，修改即刻热生效，无需重启 `wxbot`）。
+
+### 6.1 `GET /memories` — 获取全部会话的记忆摘要列表
+返回所有当前监听的会话（以及本地存在记忆文件的历史会话）的摘要，方便树莓派后台渲染侧边栏或列表：
+```json
+{
+  "ok": true,
+  "memories": [
+    {
+      "room_id": "18805451417@chatroom",
+      "display_name": "松江区睡觉集中营",
+      "chat_type": "group",
+      "monitored": true,
+      "rules_count": 1,
+      "profiles_count": 2,
+      "has_summary": true,
+      "summary_preview": "群聊摘要：近期Billy和🍎交流频繁...",
+      "messages_since_summary": 82,
+      "pending_lines_count": 82,
+      "last_summary_at": "2026-12-17 18:10:00",
+      "updated_at": "2026-12-18 19:27:55"
+    }
+  ]
+}
+```
+
+### 6.2 `GET /memories/<room_id>`（或 `GET /memories?room_id=<room_id>`）— 获取单群完整记忆
+- **Query 参数**：`include_pending=1`（可选，默认 `0` 不返回冗长的待压缩原始对话流水 `pending_summary_lines`）。
+- **响应 `200 OK`**：
+```json
+{
+  "ok": true,
+  "memory": {
+    "room_id": "18805451417@chatroom",
+    "display_name": "松江区睡觉集中营",
+    "chat_type": "group",
+    "persistent_rules": [
+      "看到食物照片时自动估算热量"
+    ],
+    "member_profiles": {
+      "wxid_2xo2bghjz89122": {
+        "nick": "🍎",
+        "traits": ["近期身体不适"],
+        "updated_at": "2026-12-17 16:18:56"
+      },
+      "wxid_8zh3cya18qsx12": {
+        "nick": "Billy",
+        "traits": ["健身爱好者"],
+        "updated_at": "2026-12-17 16:49:29"
+      }
+    },
+    "rolling_summary": "群聊摘要：...",
+    "messages_since_summary": 82,
+    "pending_lines_count": 82,
+    "last_summary_at": "2026-12-17 18:10:00",
+    "updated_at": "2026-12-18 19:27:55"
+  }
+}
+```
+
+### 6.3 `POST /memories/<room_id>`（或 `POST /memories` 在 body 传 `room_id`）— 修改或清理单群记忆
+支持整页表单保存或细粒度单条增删改（均返回 `200 OK` 与更新后的完整 `memory` 对象；校验失败返回 `400 Bad Request`）：
+
+1. **整页表单覆盖保存（`action: "replace"`，或省略 `action` 直接传要改的字段）**：
+   ```json
+   {
+     "action": "replace",
+     "persistent_rules": ["看到食物照片估算热量", "不要叫🍎苹果，叫她yc"],
+     "member_profiles": {
+       "wxid_8zh3cya18qsx12": { "nick": "Billy", "traits": ["健身爱好者", "悉尼"] }
+     },
+     "rolling_summary": "群聊摘要：..."
+   }
+   ```
+   *(注：只传了哪些顶层字段就更新哪些，未传的区块保持原样。)*
+
+2. **单条增删永久规则**：
+   - 新增：`{"action": "add_rule", "rule_text": "不要叫🍎苹果，叫她yc"}`
+   - 删除（按 1-based 编号或文本）：`{"action": "remove_rule", "index": 1}` 或 `{"action": "remove_rule", "rule_text": "不要叫🍎苹果"}`
+   - 整表替换：`{"action": "set_rules", "rules": ["规则1", "规则2"]}`
+
+3. **成员画像管理**：
+   - 新增/更新成员：`{"action": "upsert_profile", "wxid": "wxid_2xo2bghjz89122", "nick": "yc", "traits": ["备考JLPT"]}`（也可传单条 `"trait": "喜欢饭团"` 追加）
+   - 删除单条印象：`{"action": "remove_trait", "wxid": "wxid_2xo2bghjz89122", "trait": "近期身体不适"}`
+   - 删除整个成员画像：`{"action": "delete_profile", "wxid": "wxid_2xo2bghjz89122"}`
+
+4. **滚动摘要与清理**：
+   - 修改/清空摘要：`{"action": "set_summary", "summary": "..."}`（传空串 `""` 即清空）
+   - 清空待压缩队列：`{"action": "clear_pending"}`
+   - 清空该群全部记忆：`{"action": "clear_all"}`
+
+---
+
+## 7. 预设人物画像卡库接口（Windows `:8765`，免手动复制同步到树莓派）
+
+Windows `wxbot` 本地维护 `d:\wxbot\data\style_cards\registry.json`（已自动预置 `yc`、`tyc`、`billy` 三张蒸馏卡，后续放进 `data/style_cards/` 的新 `.txt` 卡也会自动发现注册）。树莓派后台通过以下接口即可直接拉取、编辑和管理画像卡库，**无需人工复制粘贴文件**：
+
+### 7.1 `GET /style-cards` — 拉取全部预设画像卡
+- **Query 参数**：`include_json=1`（可选，默认 `0` 返回纯文本 `style_card_text` 与元数据；设为 `1` 同时返回结构化 `style_card_json`）。
+- **响应 `200 OK`**：
+  ```json
+  {
+    "ok": true,
+    "cards": [
+      {
+        "id": "yc",
+        "name": "yc（松江群时期）",
+        "aliases": ["yc", "🍎", "苹果", "yc后", "现在yc", "松江yc"],
+        "description": "2022/5/21 建群后的 yc：极短多气泡、零句号、深夜活跃、自嘲发疯又硬撑",
+        "source_profile_id": "yc_after_20220521",
+        "style_card_text": "【角色语气与行为风格指南：yc】...",
+        "has_json": true,
+        "updated_at": "2026-12-18 23:05:00"
+      }
+    ]
+  }
+  ```
+
+### 7.2 `GET /style-cards/<card_id>` — 获取单张画像卡完整内容
+- **响应 `200 OK`**：`{"ok": true, "card": { ...含 style_card_text 与 style_card_json... }}`；不存在返回 `404`。
+
+### 7.3 `POST /style-cards`（或 `POST /style-cards/<card_id>`）— 新增 / 更新 / 删除预设画像卡
+- **新增或更新（`action: "upsert"`，默认）**：
+  ```json
+  {
+    "action": "upsert",
+    "id": "yc",
+    "name": "yc（松江群时期）",
+    "aliases": ["yc", "tyc", "🍎"],
+    "description": "2022/5/21 建群后的 yc",
+    "style_card_text": "【角色语气与行为风格指南：yc】...",
+    "style_card_json": { "profile_label": "..." }
+  }
+  ```
+  *(注：也兼容直接传 `style_card` 字段；传完后立即写入 `registry.json` 并热生效，群内发 `/你是yc` 即刻可用。)*
+- **删除（`action: "delete"`）**：
+  ```json
+  { "action": "delete", "id": "custom_test" }
+  ```
+
+### 7.4 树莓派后台推荐交互流
+1. 后台加载页面时调用 `GET :8765/style-cards`（可顺便缓存到树莓派本地库，Windows 关机也能看）；
+2. 在单个群的设置页里提供一个「模仿人物卡」下拉框（选项来自画像卡库 + `不模仿(默认)`）；
+3. 用户选了 `yc` 点保存时，树莓派存入该群的 `style_card_id: "yc"`（和 `style_card: card.style_card_text`），并按第 4.3 节 `POST :8765/chat-configs` 推给 `wxbot`；
+4. 反过来，用户在微信群里发 `/你是yc` 时，`wxbot` 会自动把 `{"room_id": "...", "source": "wechat_cmd", "style_card_id": "yc", "style_card": "..."}` 回写给树莓派 `POST /api/chat-configs`，两边状态完全同步。
+
+

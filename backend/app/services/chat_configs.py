@@ -16,6 +16,7 @@ DEFAULT_CHAT_CONFIG: Dict[str, Any] = {
     "persona_preset": "default",
     "persona_prompt": "",
     "reply_rules": "",
+    "style_card_id": "",
     "style_card": "",
     "max_reply_chars": None,
 }
@@ -199,6 +200,17 @@ def validate_config_fields(
             raise ValueError("reply_rules must be at most 2000 characters")
         cleaned["reply_rules"] = val
 
+    if "style_card_id" in data:
+        val = data["style_card_id"]
+        if val is None:
+            val = ""
+        if not isinstance(val, str):
+            raise ValueError("style_card_id must be a string")
+        val = val.strip()
+        if len(val) > 80:
+            raise ValueError("style_card_id must be at most 80 characters")
+        cleaned["style_card_id"] = val
+
     if "style_card" in data:
         val = data["style_card"]
         if val is None:
@@ -332,9 +344,17 @@ def apply_room_update(
             row.chat_type = infer_chat_type(rid)
 
     overrides = _load_json_dict(row.overrides_json)
+    prev_card_id = overrides.get("style_card_id", "")
     for key in CONFIG_FIELD_NAMES:
         if key in validated:
             overrides[key] = validated[key]
+    # When style_card_id is explicitly changed or cleared without passing style_card,
+    # clear stale local style_card text so wxbot can auto-fill or clear imitation mode.
+    if "style_card_id" in validated and "style_card" not in validated:
+        if validated["style_card_id"] == "":
+            overrides["style_card"] = ""
+        elif validated["style_card_id"] != prev_card_id:
+            overrides.pop("style_card", None)
     row.overrides_json = json.dumps(overrides, ensure_ascii=False)
     row.updated_at = now
 

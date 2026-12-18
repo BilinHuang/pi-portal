@@ -22,8 +22,12 @@ from ..services.chat_configs import (
 from ..services.wxbot import (
     WXBOT_TIMEOUT_SECONDS,
     fetch_wxbot_chats,
+    fetch_wxbot_memories,
+    fetch_wxbot_style_cards,
+    mutate_wxbot_style_card,
     push_wxbot_chat_configs,
     require_bot_or_admin,
+    update_wxbot_memory,
 )
 
 router = APIRouter(tags=["wxbot-chat-configs"])
@@ -179,3 +183,162 @@ async def sync_wxbot_chat_configs(
         "version": full["version"],
         "wxbot_response": res,
     }
+
+
+def _raise_wxbot_proxy_error(res: Dict[str, Any]) -> None:
+    code = int(res.get("status_code") or (503 if not res.get("online") else 502))
+    if code not in (400, 404, 422, 502, 503):
+        code = 502 if res.get("online") else 503
+    raise HTTPException(status_code=code, detail=str(res.get("detail") or "WxBot error"))
+
+
+@router.get("/api/wxbot/memories", dependencies=[Depends(require_bot_or_admin)])
+async def list_or_get_wxbot_memories(
+    room_id: Optional[str] = Query(default=None),
+    include_pending: bool = Query(default=False),
+    client: httpx.AsyncClient = Depends(get_http_client),
+):
+    """List all chat memory summaries from Windows :8765, or fetch one room if room_id is given."""
+    rid = (room_id or "").strip()
+    if rid:
+        ok, data = await fetch_wxbot_memories(client, room_id=rid, include_pending=include_pending)
+        if not ok:
+            _raise_wxbot_proxy_error(data)
+        return data
+
+    ok, data = await fetch_wxbot_memories(client)
+    if not ok:
+        if not data.get("online"):
+            return {
+                "ok": True,
+                "wxbot_online": False,
+                "memories": [],
+                "detail": str(data.get("detail") or "WxBot offline"),
+            }
+        _raise_wxbot_proxy_error(data)
+    return {
+        "ok": True,
+        "wxbot_online": True,
+        "memories": data.get("memories") if isinstance(data.get("memories"), list) else [],
+    }
+
+
+@router.get("/api/wxbot/memories/{room_id}", dependencies=[Depends(require_bot_or_admin)])
+async def get_wxbot_room_memory(
+    room_id: str,
+    include_pending: bool = Query(default=False),
+    client: httpx.AsyncClient = Depends(get_http_client),
+):
+    """Fetch full memory (rules, member profiles, rolling summary, optional pending lines) for one room."""
+    rid = room_id.strip()
+    if not rid:
+        raise HTTPException(status_code=400, detail="room_id is required")
+    ok, data = await fetch_wxbot_memories(client, room_id=rid, include_pending=include_pending)
+    if not ok:
+        _raise_wxbot_proxy_error(data)
+    return data
+
+
+@router.post("/api/wxbot/memories", dependencies=[Depends(require_bot_or_admin)])
+async def update_wxbot_memory_from_body(
+    body: Dict[str, Any],
+    client: httpx.AsyncClient = Depends(get_http_client),
+):
+    """Edit or clear a room's memory on Windows :8765 (room_id passed in JSON body)."""
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Request body must be a JSON object")
+    rid = str(body.get("room_id") or "").strip()
+    if not rid:
+        raise HTTPException(status_code=400, detail="room_id is required")
+    ok, data = await update_wxbot_memory(rid, body, client)
+    if not ok:
+        _raise_wxbot_proxy_error(data)
+    return data
+
+
+@router.post("/api/wxbot/memories/{room_id}", dependencies=[Depends(require_bot_or_admin)])
+async def update_wxbot_room_memory(
+    room_id: str,
+    body: Dict[str, Any],
+    client: httpx.AsyncClient = Depends(get_http_client),
+):
+    """Edit or clear a room's memory on Windows :8765 (room_id in URL path)."""
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Request body must be a JSON object")
+    rid = room_id.strip()
+    if not rid:
+        raise HTTPException(status_code=400, detail="room_id is required")
+    ok, data = await update_wxbot_memory(rid, body, client)
+    if not ok:
+        _raise_wxbot_proxy_error(data)
+    return data
+
+
+@router.get("/api/wxbot/style-cards", dependencies=[Depends(require_bot_or_admin)])
+async def list_wxbot_style_cards(
+    include_json: bool = Query(default=False),
+    client: httpx.AsyncClient = Depends(get_http_client),
+):
+    """List preset style cards from Windows :8765/style-cards."""
+    ok, data = await fetch_wxbot_style_cards(client, include_json=include_json)
+    if not ok:
+        if not data.get("online"):
+            return {
+                "ok": True,
+                "wxbot_online": False,
+                "cards": [],
+                "detail": str(data.get("detail") or "WxBot offline"),
+            }
+        _raise_wxbot_proxy_error(data)
+    return {
+        "ok": True,
+        "wxbot_online": True,
+        "cards": data.get("cards") if isinstance(data.get("cards"), list) else [],
+    }
+
+
+@router.get("/api/wxbot/style-cards/{card_id}", dependencies=[Depends(require_bot_or_admin)])
+async def get_wxbot_style_card(
+    card_id: str,
+    client: httpx.AsyncClient = Depends(get_http_client),
+):
+    """Fetch full content (style_card_text + style_card_json) of one preset style card."""
+    cid = card_id.strip()
+    if not cid:
+        raise HTTPException(status_code=400, detail="card_id is required")
+    ok, data = await fetch_wxbot_style_cards(client, card_id=cid)
+    if not ok:
+        _raise_wxbot_proxy_error(data)
+    return data
+
+
+@router.post("/api/wxbot/style-cards", dependencies=[Depends(require_bot_or_admin)])
+async def mutate_wxbot_style_card_from_body(
+    body: Dict[str, Any],
+    client: httpx.AsyncClient = Depends(get_http_client),
+):
+    """Upsert or delete a preset style card on Windows :8765/style-cards."""
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Request body must be a JSON object")
+    ok, data = await mutate_wxbot_style_card(body, client)
+    if not ok:
+        _raise_wxbot_proxy_error(data)
+    return data
+
+
+@router.post("/api/wxbot/style-cards/{card_id}", dependencies=[Depends(require_bot_or_admin)])
+async def mutate_wxbot_style_card_by_id(
+    card_id: str,
+    body: Dict[str, Any],
+    client: httpx.AsyncClient = Depends(get_http_client),
+):
+    """Upsert or delete a preset style card on Windows :8765/style-cards/<card_id>."""
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Request body must be a JSON object")
+    cid = card_id.strip()
+    if not cid:
+        raise HTTPException(status_code=400, detail="card_id is required")
+    ok, data = await mutate_wxbot_style_card(body, client, card_id=cid)
+    if not ok:
+        _raise_wxbot_proxy_error(data)
+    return data

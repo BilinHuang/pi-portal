@@ -582,6 +582,12 @@
       <button type="button" class="wx-tab" data-tab="tasks" role="tab">
         定时任务 <span class="wx-tab-count" id="tab-count-tasks">0</span>
       </button>
+      <button type="button" class="wx-tab" data-tab="memories" role="tab">
+        群记忆 <span class="wx-tab-count" id="tab-count-memories">0</span>
+      </button>
+      <button type="button" class="wx-tab" data-tab="cards" role="tab">
+        画像卡库 <span class="wx-tab-count" id="tab-count-cards">0</span>
+      </button>
       <button type="button" class="wx-tab" data-tab="defaults" role="tab">
         全局默认 &amp; 指令
       </button>
@@ -717,14 +723,24 @@
           </div>
 
           <details class="wx-details" id="ed-style-details">
-            <summary>人物画像卡（style_card · 预留，支持纯文本 ≤4000 字或 JSON ≤6000 字）</summary>
+            <summary>人物画像卡 / 模仿模式（style_card_id &amp; style_card）</summary>
             <div class="wx-details-body">
+              <div class="wx-field" style="margin-bottom:0.6rem;">
+                <label for="ed-style-card-id">
+                  <span>绑定预设画像卡（style_card_id）</span>
+                  <button type="button" class="btn-action" id="btn-ed-manage-cards">管理画像卡库</button>
+                </label>
+                <select id="ed-style-card-id">
+                  <option value="">— 不绑定预设卡（关闭模仿模式）—</option>
+                </select>
+                <div class="wx-tier-desc">选择预设卡并留空下方正文时，热推给 Windows 会自动从本地画像卡库填充正文；切回空值会自动清空模仿模式。</div>
+              </div>
               <div class="wx-field">
                 <label for="ed-style-card">
-                  <span>直接填纯文本，或粘贴 JSON 对象 / 数组</span>
+                  <span>画像卡正文（style_card · 可留空由预设自动填充，或手填纯文本 ≤4000 字 / JSON ≤6000 字）</span>
                   <button type="button" class="btn-action" id="btn-ed-format-json">校验 / 格式化 JSON</button>
                 </label>
-                <textarea id="ed-style-card" rows="4" class="wx-mono" placeholder="留空或输入人物画像文本 / JSON..."></textarea>
+                <textarea id="ed-style-card" rows="4" class="wx-mono" placeholder="留空由 style_card_id 自动填充，或直接输入自定义人物画像文本 / JSON..."></textarea>
               </div>
             </div>
           </details>
@@ -852,7 +868,169 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 3: 全局默认 & 指令 ==================== -->
+    <!-- ==================== TAB 3: 群记忆 ==================== -->
+    <section id="panel-memories" class="hidden">
+      <div class="wx-filter-bar">
+        <span class="secondary" id="wx-mem-status-hint" style="font-size:0.8rem;">实时直连 Windows <code>:8765/memories</code></span>
+        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <input type="search" id="wx-mem-search" class="wx-search-input" placeholder="搜索群名 / 摘要 / room_id..." />
+          <button type="button" class="btn btn-ghost" id="btn-mem-refresh">刷新记忆</button>
+        </div>
+      </div>
+
+      <!-- Per-Room Memory Editor -->
+      <section class="card wx-form-card hidden" id="wx-mem-editor-card">
+        <div class="wx-form-banner">
+          <div>
+            <span id="mem-ed-title">单群记忆</span>
+            <span class="wx-mono" id="mem-ed-room-id" style="margin-left:0.45rem;opacity:0.85;"></span>
+          </div>
+          <div style="display:flex;gap:0.4rem;align-items:center;">
+            <label class="wx-checkbox" style="font-size:0.76rem;color:inherit;">
+              <input type="checkbox" id="mem-ed-include-pending" />
+              <span>查看待压缩队列</span>
+            </label>
+            <button type="button" class="btn-action" id="btn-mem-close">收起</button>
+          </div>
+        </div>
+
+        <div class="wx-chat-stats" id="mem-ed-meta" style="margin-bottom:0.75rem;"></div>
+
+        <!-- Persistent Rules -->
+        <div class="wx-slider-box">
+          <div class="wx-slider-head">
+            <strong style="font-size:0.86rem;">永久规则（persistent_rules）</strong>
+            <span class="wx-pill wx-pill-type" id="mem-rules-count">0 条</span>
+          </div>
+          <div id="mem-rules-list" style="display:flex;flex-direction:column;gap:0.38rem;margin-bottom:0.55rem;"></div>
+          <form id="form-mem-add-rule" style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <input type="text" id="mem-new-rule" placeholder="输入新永久规则，如：群里聊工作不插嘴..." style="flex:1;min-width:200px;background:var(--bg-card);border:1px solid transparent;border-radius:var(--radius-ctl);padding:0.44rem 0.68rem;color:var(--text-main);font-size:0.84rem;" />
+            <button type="submit" class="btn btn-accent">+ 添加规则</button>
+          </form>
+        </div>
+
+        <!-- Member Profiles -->
+        <div class="wx-slider-box">
+          <div class="wx-slider-head">
+            <strong style="font-size:0.86rem;">成员画像（member_profiles）</strong>
+            <span class="wx-pill wx-pill-type" id="mem-profiles-count">0 人</span>
+          </div>
+          <div id="mem-profiles-list" style="display:flex;flex-direction:column;gap:0.45rem;margin-bottom:0.6rem;"></div>
+          <form id="form-mem-upsert-profile">
+            <div class="wx-form-grid" style="margin-bottom:0.45rem;">
+              <div class="wx-field">
+                <label for="mem-prof-wxid">成员 wxid</label>
+                <input type="text" id="mem-prof-wxid" class="wx-mono" placeholder="wxid_xxx" required />
+              </div>
+              <div class="wx-field">
+                <label for="mem-prof-nick">昵称 (nick)</label>
+                <input type="text" id="mem-prof-nick" placeholder="群内昵称" />
+              </div>
+              <div class="wx-field">
+                <label for="mem-prof-traits">特征标签（逗号或顿号分隔）</label>
+                <input type="text" id="mem-prof-traits" placeholder="如：喜欢吃辣、UNSW在读" />
+              </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn btn-outline">保存 / 更新成员画像</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Rolling Summary -->
+        <div class="wx-field" style="margin-bottom:0.65rem;">
+          <label for="mem-ed-summary">
+            <span>滚动摘要（rolling_summary）</span>
+            <button type="button" class="btn-action" id="btn-mem-save-summary">保存摘要</button>
+          </label>
+          <textarea id="mem-ed-summary" rows="4" placeholder="暂无滚动摘要..."></textarea>
+        </div>
+
+        <!-- Pending Summary Lines -->
+        <div class="wx-slider-box hidden" id="mem-pending-box">
+          <div class="wx-slider-head">
+            <strong style="font-size:0.84rem;">待压缩队列（pending_summary_lines）</strong>
+            <span class="wx-pill wx-pill-text" id="mem-pending-count">0 行</span>
+          </div>
+          <pre id="mem-pending-lines" class="wx-mono" style="margin:0;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:var(--text-muted);"></pre>
+        </div>
+
+        <div class="wx-form-footer">
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" id="btn-mem-clear-pending">清空待压缩队列</button>
+            <button type="button" class="btn-danger-sm" id="btn-mem-clear-all">清空全部记忆</button>
+          </div>
+          <button type="button" class="btn btn-ghost" id="btn-mem-reload-room">重新拉取</button>
+        </div>
+      </section>
+
+      <div class="list-group" id="wx-memories-list">
+        <div class="wx-empty">正在加载群记忆摘要...</div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 画像卡库 ==================== -->
+    <section id="panel-cards" class="hidden">
+      <div class="wx-filter-bar">
+        <span class="secondary" id="wx-cards-status-hint" style="font-size:0.8rem;">实时直连 Windows <code>:8765/style-cards</code></span>
+        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <input type="search" id="wx-card-search" class="wx-search-input" placeholder="搜索卡 ID / 名称 / 别名..." />
+          <button type="button" class="btn btn-accent" id="btn-card-new">+ 新建画像卡</button>
+          <button type="button" class="btn btn-ghost" id="btn-card-refresh">刷新卡库</button>
+        </div>
+      </div>
+
+      <section class="card wx-form-card hidden" id="wx-card-editor-card">
+        <form id="form-style-card">
+          <div class="wx-form-banner">
+            <span id="card-ed-banner-title">新建预设画像卡</span>
+            <button type="button" class="btn-action" id="btn-card-close">收起</button>
+          </div>
+          <div class="wx-form-grid">
+            <div class="wx-field">
+              <label for="card-ed-id">卡片 ID（id，如 yc / tyc / billy）</label>
+              <input type="text" id="card-ed-id" class="wx-mono" maxlength="80" placeholder="如 yc" required />
+            </div>
+            <div class="wx-field">
+              <label for="card-ed-name">展示名称（name）</label>
+              <input type="text" id="card-ed-name" maxlength="120" placeholder="如 YC" />
+            </div>
+            <div class="wx-field">
+              <label for="card-ed-aliases">触发别名（aliases，逗号或顿号分隔）</label>
+              <input type="text" id="card-ed-aliases" placeholder="如 yc, 宇哥" />
+            </div>
+          </div>
+          <div class="wx-field" style="margin-bottom:0.65rem;">
+            <label for="card-ed-desc">简介说明（description）</label>
+            <input type="text" id="card-ed-desc" placeholder="如：早期吐槽语气版本" />
+          </div>
+          <div class="wx-field" style="margin-bottom:0.65rem;">
+            <label for="card-ed-text">画像卡正文（style_card_text）</label>
+            <textarea id="card-ed-text" rows="5" placeholder="输入该人物的说话风格、口癖、语气特征..."></textarea>
+          </div>
+          <div class="wx-field" style="margin-bottom:0.65rem;">
+            <label for="card-ed-json">
+              <span>结构化画像 JSON（style_card_json，选填）</span>
+              <button type="button" class="btn-action" id="btn-card-format-json">校验 / 格式化 JSON</button>
+            </label>
+            <textarea id="card-ed-json" rows="4" class="wx-mono" placeholder="留空或输入 JSON 对象 {...}"></textarea>
+          </div>
+          <div class="wx-form-footer">
+            <button type="button" class="btn-danger-sm hidden" id="btn-card-delete">删除此卡片</button>
+            <div style="display:flex;gap:0.45rem;margin-left:auto;">
+              <button type="button" class="btn btn-ghost" id="btn-card-cancel">取消</button>
+              <button type="submit" class="btn btn-accent" id="btn-card-save">保存到 Windows 卡库</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <div class="list-group" id="wx-cards-list">
+        <div class="wx-empty">正在加载画像卡库...</div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: 全局默认 & 指令 ==================== -->
     <section id="panel-defaults" class="hidden">
       <section class="card wx-form-card">
         <h2 class="wx-section-title">全局默认会话设定（defaults）</h2>
@@ -973,6 +1151,9 @@
 
     const WECHAT_COMMANDS = [
       { cmd: "/config", aliases: "/cfg, /settings, /设定", desc: "查看当前聊天的开关、热情度、发散度、预设、人设与回复规则" },
+      { cmd: "/你是yc", aliases: "/模仿<名>, /扮演<名>, /mimic <名>", desc: "切换预设画像卡（如 /你是yc、/你是tyc、/你是billy），自动写入 style_card_id + style_card 并回写树莓派" },
+      { cmd: "/画像卡", aliases: "/cards, /你是", desc: "查看当前已收录的全部预设画像卡与可用别名" },
+      { cmd: "/做回自己", aliases: "/退出扮演, /退出模仿, /你是默认", desc: "清空当前聊天的 style_card_id 与 style_card 并回写树莓派" },
       { cmd: "/热情 80", aliases: "/enthusiasm, /warmth", desc: "调整热情度 0~100（0=潜水，50=正常，80+=热情话痨）" },
       { cmd: "/temp 0.9", aliases: "/temperature, /温度", desc: "调整采样发散度 0~1.5，或 /temp default 恢复默认 0.7" },
       { cmd: "/人设 嘴毒", aliases: "/persona", desc: "切换预设或自由描述（如 /人设 毒舌损友但正经事靠谱、/人设 清空）" },
@@ -995,6 +1176,7 @@
         persona_preset: "default",
         persona_prompt: "",
         reply_rules: "",
+        style_card_id: "",
         style_card: "",
         max_reply_chars: null,
       },
@@ -1010,6 +1192,18 @@
       tasksById: new Map(),
       editingTaskId: null,
       taskFilter: "all",
+
+      memories: [],
+      memoriesOnline: false,
+      memoryQuery: "",
+      editingMemoryRoomId: null,
+      currentMemory: null,
+
+      styleCards: [],
+      styleCardsOnline: false,
+      styleCardQuery: "",
+      editingCardId: null,
+      editingOriginalStyleCardId: "",
       pollTimer: null,
 
       init() {
@@ -1065,6 +1259,13 @@
           });
         });
         document.getElementById("btn-ed-format-json").addEventListener("click", () => this.formatStyleCardJson());
+        document.getElementById("btn-ed-manage-cards").addEventListener("click", () => this.switchTab("cards"));
+        document.getElementById("ed-style-card-id").addEventListener("change", (e) => {
+          const nextId = (e.target.value || "").trim();
+          if (nextId === "" || nextId !== this.editingOriginalStyleCardId) {
+            document.getElementById("ed-style-card").value = "";
+          }
+        });
         document.getElementById("btn-ed-close").addEventListener("click", () => this.closeChatEditor());
         document.getElementById("btn-ed-cancel").addEventListener("click", () => this.closeChatEditor());
         document.getElementById("btn-ed-reset").addEventListener("click", () => this.handleResetChat());
@@ -1103,6 +1304,40 @@
             this.renderTasks();
           });
         });
+
+        // Memories bindings
+        document.getElementById("wx-mem-search").addEventListener("input", (e) => {
+          this.memoryQuery = (e.target.value || "").trim().toLowerCase();
+          this.renderMemories();
+        });
+        document.getElementById("btn-mem-refresh").addEventListener("click", () => this.loadMemories(true));
+        document.getElementById("btn-mem-close").addEventListener("click", () => this.closeMemoryEditor());
+        document.getElementById("btn-mem-reload-room").addEventListener("click", () => {
+          if (this.editingMemoryRoomId) this.openMemoryEditor(this.editingMemoryRoomId);
+        });
+        document.getElementById("mem-ed-include-pending").addEventListener("change", () => {
+          if (this.editingMemoryRoomId) this.openMemoryEditor(this.editingMemoryRoomId);
+        });
+        document.getElementById("form-mem-add-rule").addEventListener("submit", (e) => this.handleMemAddRule(e));
+        document.getElementById("form-mem-upsert-profile").addEventListener("submit", (e) => this.handleMemUpsertProfile(e));
+        document.getElementById("btn-mem-save-summary").addEventListener("click", () => this.handleMemSaveSummary());
+        document.getElementById("btn-mem-clear-pending").addEventListener("click", () => this.handleMemClearPending());
+        document.getElementById("btn-mem-clear-all").addEventListener("click", () => this.handleMemClearAll());
+
+        // Style cards bindings
+        document.getElementById("wx-card-search").addEventListener("input", (e) => {
+          this.styleCardQuery = (e.target.value || "").trim().toLowerCase();
+          this.renderStyleCards();
+        });
+        document.getElementById("btn-card-refresh").addEventListener("click", () => this.loadStyleCards(true));
+        document.getElementById("btn-card-new").addEventListener("click", () => this.openNewStyleCardEditor());
+        document.getElementById("btn-card-close").addEventListener("click", () => this.closeStyleCardEditor());
+        document.getElementById("btn-card-cancel").addEventListener("click", () => this.closeStyleCardEditor());
+        document.getElementById("btn-card-format-json").addEventListener("click", () => this.formatCardEditorJson());
+        document.getElementById("btn-card-delete").addEventListener("click", () => {
+          if (this.editingCardId) this.handleDeleteStyleCard(this.editingCardId);
+        });
+        document.getElementById("form-style-card").addEventListener("submit", (e) => this.handleSaveStyleCard(e));
 
         this.populatePresetOptions();
         this.renderCommandCheatsheet();
@@ -1155,6 +1390,8 @@
         document.querySelectorAll(".wx-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
         document.getElementById("panel-chats").classList.toggle("hidden", tab !== "chats");
         document.getElementById("panel-tasks").classList.toggle("hidden", tab !== "tasks");
+        document.getElementById("panel-memories").classList.toggle("hidden", tab !== "memories");
+        document.getElementById("panel-cards").classList.toggle("hidden", tab !== "cards");
         document.getElementById("panel-defaults").classList.toggle("hidden", tab !== "defaults");
       },
 
@@ -1243,8 +1480,8 @@
       },
 
       async refreshAll(showToast = false) {
-        await Promise.all([this.refreshStatus(), this.loadChats(), this.loadTasks()]);
-        if (showToast) this.toast("状态、会话配置与定时任务已刷新");
+        await Promise.all([this.refreshStatus(), this.loadChats(), this.loadTasks(), this.loadMemories(false), this.loadStyleCards(false)]);
+        if (showToast) this.toast("状态、会话配置、群记忆、画像卡库与定时任务已刷新");
       },
 
       async refreshStatus() {
@@ -1447,6 +1684,7 @@
                   <span class="wx-pill wx-pill-text">热情 ${this.esc(cfg.enthusiasm)} · ${this.esc(tier.label)}</span>
                   <span class="wx-pill wx-pill-text">发散 ${this.esc(tempLabel)}</span>
                   <span class="wx-pill wx-pill-text">预设 ${this.esc(presetMeta.label)}</span>
+                  ${cfg.style_card_id ? `<span class="wx-pill wx-pill-ai">画像卡 ${this.esc(cfg.style_card_id)}</span>` : ""}
                   ${cfg.max_reply_chars ? `<span class="wx-pill wx-pill-text">限 ${this.esc(cfg.max_reply_chars)} 字</span>` : ""}
                 </div>
                 ${previews.length ? `<div class="wx-chat-preview">${this.esc(previews.join("\n"))}</div>` : ""}
@@ -1457,6 +1695,7 @@
                   <span class="wx-switch-track"></span>
                 </label>
                 <button type="button" class="btn-action" onclick="App.openChatEditor('${ridEsc}')">设定</button>
+                <button type="button" class="btn-action" onclick="App.jumpToMemory('${ridEsc}')">记忆</button>
                 <button type="button" class="btn-action" onclick="App.jumpToNewTask('${ridEsc}')">定时</button>
               </div>
             </div>
@@ -1529,10 +1768,13 @@
         document.getElementById("ed-reply-rules").value = rr;
         document.getElementById("ed-rules-count").textContent = `${rr.length} / 2000`;
 
+        const scId = (cfg.style_card_id || "").trim();
+        this.editingOriginalStyleCardId = scId;
+        this.populateChatStyleCardPicker(scId);
         const sc = cfg.style_card;
         const scText = (sc && typeof sc === "object") ? JSON.stringify(sc, null, 2) : (sc || "");
         document.getElementById("ed-style-card").value = scText;
-        document.getElementById("ed-style-details").open = Boolean(scText.trim());
+        document.getElementById("ed-style-details").open = Boolean(scId || scText.trim());
 
         const card = document.getElementById("wx-chat-editor-card");
         card.classList.remove("hidden");
@@ -1574,11 +1816,15 @@
         e.preventDefault();
         if (!this.editingRoomId) return;
 
+        const style_card_id = (document.getElementById("ed-style-card-id").value || "").trim();
+        const rawStyleCard = document.getElementById("ed-style-card").value;
         let style_card;
-        try {
-          style_card = this.parseStyleCardInput(document.getElementById("ed-style-card").value);
-        } catch (err) {
-          return this.toast(err.message);
+        if (rawStyleCard.trim()) {
+          try {
+            style_card = this.parseStyleCardInput(rawStyleCard);
+          } catch (err) {
+            return this.toast(err.message);
+          }
         }
 
         const maxCharsRaw = document.getElementById("ed-max-chars").value.trim();
@@ -1594,9 +1840,14 @@
           persona_preset: document.getElementById("ed-preset").value,
           persona_prompt: document.getElementById("ed-persona-prompt").value,
           reply_rules: document.getElementById("ed-reply-rules").value,
-          style_card,
+          style_card_id,
           max_reply_chars: maxCharsRaw === "" ? null : Math.round(Number(maxCharsRaw)),
         };
+        // Omit style_card when empty so Windows auto-fills from card library (when style_card_id set)
+        // or clears imitation mode (when style_card_id == "").
+        if (style_card !== undefined) {
+          payload.style_card = style_card;
+        }
 
         try {
           const res = await this.api("/api/chat-configs", {
@@ -2016,6 +2267,440 @@
           await this.loadTasks();
         } catch (err) {
           this.toast(err.message || "删除失败");
+        }
+      },
+
+      // ==================== MEMORIES (Windows :8765 /memories) ====================
+      jumpToMemory(roomId) {
+        this.switchTab("memories");
+        this.openMemoryEditor(roomId);
+      },
+
+      async loadMemories(showToast = false) {
+        try {
+          const data = await this.api("/api/wxbot/memories");
+          this.memoriesOnline = Boolean(data.wxbot_online);
+          this.memories = Array.isArray(data.memories) ? data.memories : [];
+          document.getElementById("tab-count-memories").textContent = String(this.memories.length);
+          document.getElementById("wx-mem-status-hint").innerHTML = this.memoriesOnline
+            ? `实时直连 Windows <code>:8765/memories</code> · 共 ${this.memories.length} 个会话`
+            : `Windows 离线（${this.esc(data.detail || "无法连接")}），上线后刷新即可查看与编辑群记忆`;
+          this.renderMemories();
+          if (showToast) this.toast(this.memoriesOnline ? "群记忆列表已刷新" : "Windows 离线");
+        } catch (err) {
+          document.getElementById("wx-memories-list").innerHTML =
+            `<div class="wx-empty">群记忆加载失败：${this.esc(err.message)}</div>`;
+        }
+      },
+
+      renderMemories() {
+        const listEl = document.getElementById("wx-memories-list");
+        if (!this.memoriesOnline && this.memories.length === 0) {
+          listEl.innerHTML = `<div class="wx-empty">Windows <code>wxbot</code> 当前离线，上线后点击「刷新记忆」即可加载。</div>`;
+          return;
+        }
+        const filtered = this.memories.filter((m) => {
+          if (!this.memoryQuery) return true;
+          const hay = `${m.display_name || ""} ${m.room_id || ""} ${m.summary_preview || ""}`.toLowerCase();
+          return hay.includes(this.memoryQuery);
+        });
+        if (filtered.length === 0) {
+          listEl.innerHTML = `<div class="wx-empty">当前筛选下暂无群记忆记录。</div>`;
+          return;
+        }
+        listEl.innerHTML = filtered.map((m) => {
+          const ridEsc = this.esc(m.room_id);
+          return `
+            <div class="wx-chat-row">
+              <div class="wx-chat-main">
+                <div class="wx-chat-title-line">
+                  <span class="wx-pill ${m.chat_type === "group" ? "wx-pill-type" : "wx-pill-text"}">${m.chat_type === "group" ? "群聊" : "私聊"}</span>
+                  <span class="wx-chat-name">${this.esc(m.display_name || m.room_id)}</span>
+                  ${m.monitored ? `<span class="wx-pill wx-pill-green">监听中</span>` : `<span class="wx-pill wx-pill-text">仅本地文件</span>`}
+                  <span class="wx-chat-id" title="点击复制 room_id" onclick="App.copyText('${ridEsc}', '已复制 room_id')">${ridEsc}</span>
+                </div>
+                <div class="wx-chat-stats">
+                  <span class="wx-pill wx-pill-text">规则 ${this.esc(m.rules_count ?? 0)}</span>
+                  <span class="wx-pill wx-pill-text">画像 ${this.esc(m.profiles_count ?? 0)}</span>
+                  <span class="wx-pill ${m.has_summary ? "wx-pill-ai" : "wx-pill-text"}">${m.has_summary ? "已有摘要" : "无摘要"}</span>
+                  <span class="wx-pill wx-pill-text">待压缩 ${this.esc(m.pending_lines_count ?? 0)} 行</span>
+                </div>
+                ${m.summary_preview ? `<div class="wx-chat-preview">${this.esc(m.summary_preview)}</div>` : ""}
+              </div>
+              <div class="wx-chat-actions">
+                <button type="button" class="btn-action" onclick="App.openMemoryEditor('${ridEsc}')">管理记忆</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      },
+
+      async openMemoryEditor(roomId) {
+        const includePending = document.getElementById("mem-ed-include-pending").checked;
+        try {
+          const qs = includePending ? "?include_pending=1" : "";
+          const data = await this.api(`/api/wxbot/memories/${encodeURIComponent(roomId)}${qs}`);
+          this.editingMemoryRoomId = roomId;
+          this.renderMemoryEditor(data.memory || {});
+          const card = document.getElementById("wx-mem-editor-card");
+          card.classList.remove("hidden");
+          card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (err) {
+          this.toast(err.message || "读取单群记忆失败");
+        }
+      },
+
+      closeMemoryEditor() {
+        this.editingMemoryRoomId = null;
+        this.currentMemory = null;
+        document.getElementById("wx-mem-editor-card").classList.add("hidden");
+      },
+
+      renderMemoryEditor(mem) {
+        this.currentMemory = mem;
+        document.getElementById("mem-ed-title").textContent = `记忆管理：${mem.display_name || mem.room_id || this.editingMemoryRoomId}`;
+        document.getElementById("mem-ed-room-id").textContent = mem.room_id || this.editingMemoryRoomId || "";
+
+        const metaParts = [
+          `<span class="wx-pill wx-pill-text">摘要后新消息 ${this.esc(mem.messages_since_summary ?? 0)}</span>`,
+          `<span class="wx-pill wx-pill-text">待压缩 ${this.esc(mem.pending_lines_count ?? 0)} 行</span>`,
+        ];
+        if (mem.last_summary_at) metaParts.push(`<span class="wx-pill wx-pill-tz">上次摘要 ${this.esc(mem.last_summary_at)}</span>`);
+        if (mem.updated_at) metaParts.push(`<span class="wx-pill wx-pill-tz">更新 ${this.esc(mem.updated_at)}</span>`);
+        document.getElementById("mem-ed-meta").innerHTML = metaParts.join("");
+
+        // Persistent rules
+        const rules = Array.isArray(mem.persistent_rules) ? mem.persistent_rules : [];
+        document.getElementById("mem-rules-count").textContent = `${rules.length} 条`;
+        const rulesEl = document.getElementById("mem-rules-list");
+        rulesEl.innerHTML = rules.length === 0
+          ? `<div class="secondary" style="font-size:0.8rem;">暂无永久规则</div>`
+          : rules.map((r, idx) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;background:var(--bg-card);padding:0.42rem 0.62rem;border-radius:8px;font-size:0.84rem;">
+                <span><strong>#${idx + 1}</strong> ${this.esc(r)}</span>
+                <button type="button" class="btn-danger-sm" onclick="App.handleMemRemoveRule(${idx + 1})">删除</button>
+              </div>
+            `).join("");
+
+        // Member profiles
+        const profiles = (mem.member_profiles && typeof mem.member_profiles === "object") ? mem.member_profiles : {};
+        const entries = Object.entries(profiles);
+        document.getElementById("mem-profiles-count").textContent = `${entries.length} 人`;
+        const profEl = document.getElementById("mem-profiles-list");
+        profEl.innerHTML = entries.length === 0
+          ? `<div class="secondary" style="font-size:0.8rem;">暂无成员画像</div>`
+          : entries.map(([wxid, info]) => {
+              const nick = (info && info.nick) || "";
+              const traits = Array.isArray(info && info.traits) ? info.traits : [];
+              const wxEsc = this.esc(wxid);
+              const traitBtns = traits.map((t) => `
+                <button type="button" class="wx-chip-btn" title="点击删除该特征" onclick="App.handleMemRemoveTrait('${wxEsc}', '${this.esc(t)}')">${this.esc(t)} ×</button>
+              `).join("");
+              return `
+                <div style="background:var(--bg-card);padding:0.5rem 0.65rem;border-radius:9px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                    <div>
+                      <strong style="font-size:0.86rem;">${this.esc(nick || wxid)}</strong>
+                      <span class="wx-mono secondary" style="margin-left:0.4rem;">${wxEsc}</span>
+                    </div>
+                    <div style="display:flex;gap:0.35rem;">
+                      <button type="button" class="btn-action" onclick="App.fillProfileForm('${wxEsc}')">编辑</button>
+                      <button type="button" class="btn-danger-sm" onclick="App.handleMemDeleteProfile('${wxEsc}')">删除</button>
+                    </div>
+                  </div>
+                  ${traitBtns ? `<div class="wx-chips-row">${traitBtns}</div>` : ""}
+                </div>
+              `;
+            }).join("");
+
+        // Rolling summary
+        document.getElementById("mem-ed-summary").value = mem.rolling_summary || "";
+
+        // Pending lines
+        const pendingBox = document.getElementById("mem-pending-box");
+        if (Array.isArray(mem.pending_summary_lines)) {
+          pendingBox.classList.remove("hidden");
+          document.getElementById("mem-pending-count").textContent = `${mem.pending_summary_lines.length} 行`;
+          document.getElementById("mem-pending-lines").textContent = mem.pending_summary_lines.length
+            ? mem.pending_summary_lines.join("\n")
+            : "（队列为空）";
+        } else {
+          pendingBox.classList.add("hidden");
+        }
+      },
+
+      fillProfileForm(wxid) {
+        const profiles = (this.currentMemory && this.currentMemory.member_profiles) || {};
+        const info = profiles[wxid] || {};
+        document.getElementById("mem-prof-wxid").value = wxid;
+        document.getElementById("mem-prof-nick").value = info.nick || "";
+        document.getElementById("mem-prof-traits").value = Array.isArray(info.traits) ? info.traits.join("、") : "";
+      },
+
+      async postMemoryAction(payload, okMsg) {
+        if (!this.editingMemoryRoomId) return;
+        try {
+          const data = await this.api(`/api/wxbot/memories/${encodeURIComponent(this.editingMemoryRoomId)}`, {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          if (data.memory) this.renderMemoryEditor(data.memory);
+          this.toast(okMsg);
+          await this.loadMemories(false);
+        } catch (err) {
+          this.toast(err.message || "更新记忆失败");
+        }
+      },
+
+      async handleMemAddRule(e) {
+        e.preventDefault();
+        const input = document.getElementById("mem-new-rule");
+        const text = input.value.trim();
+        if (!text) return;
+        await this.postMemoryAction({ action: "add_rule", rule_text: text }, "已添加永久规则");
+        input.value = "";
+      },
+
+      async handleMemRemoveRule(index) {
+        await this.postMemoryAction({ action: "remove_rule", index }, `已删除规则 #${index}`);
+      },
+
+      async handleMemUpsertProfile(e) {
+        e.preventDefault();
+        const wxid = document.getElementById("mem-prof-wxid").value.trim();
+        const nick = document.getElementById("mem-prof-nick").value.trim();
+        const rawTraits = document.getElementById("mem-prof-traits").value.trim();
+        if (!wxid) return this.toast("请填写成员 wxid");
+        const traits = rawTraits
+          ? rawTraits.split(/[,，、\n]+/).map((s) => s.trim()).filter(Boolean)
+          : [];
+        await this.postMemoryAction({ action: "upsert_profile", wxid, nick, traits }, "成员画像已更新");
+        document.getElementById("mem-prof-wxid").value = "";
+        document.getElementById("mem-prof-nick").value = "";
+        document.getElementById("mem-prof-traits").value = "";
+      },
+
+      async handleMemRemoveTrait(wxid, trait) {
+        await this.postMemoryAction({ action: "remove_trait", wxid, trait }, `已移除特征「${trait}」`);
+      },
+
+      async handleMemDeleteProfile(wxid) {
+        if (!confirm(`确定删除成员 ${wxid} 的画像？`)) return;
+        await this.postMemoryAction({ action: "delete_profile", wxid }, "已删除成员画像");
+      },
+
+      async handleMemSaveSummary() {
+        const summary = document.getElementById("mem-ed-summary").value;
+        await this.postMemoryAction({ action: "set_summary", summary }, "滚动摘要已保存");
+      },
+
+      async handleMemClearPending() {
+        if (!confirm("确定清空该会话的待压缩队列？")) return;
+        await this.postMemoryAction({ action: "clear_pending" }, "已清空待压缩队列");
+      },
+
+      async handleMemClearAll() {
+        if (!confirm(`确定清空 ${this.editingMemoryRoomId} 的全部记忆（永久规则 + 成员画像 + 摘要 + 待压缩队列）？`)) return;
+        await this.postMemoryAction({ action: "clear_all" }, "已清空该会话全部记忆");
+      },
+
+      // ==================== STYLE CARDS (Windows :8765 /style-cards) ====================
+      populateChatStyleCardPicker(selectedId = null) {
+        const sel = document.getElementById("ed-style-card-id");
+        if (!sel) return;
+        const target = selectedId !== null ? selectedId : (sel.value || "");
+        const opts = [`<option value="">— 不绑定预设卡（关闭模仿模式）—</option>`];
+        const seen = new Set();
+        this.styleCards.forEach((c) => {
+          const id = String(c.id || "").trim();
+          if (!id || seen.has(id)) return;
+          seen.add(id);
+          const label = c.name ? `${c.name} (${id})` : id;
+          opts.push(`<option value="${this.esc(id)}">${this.esc(label)}</option>`);
+        });
+        if (target && !seen.has(target)) {
+          opts.push(`<option value="${this.esc(target)}">${this.esc(target)}（当前绑定）</option>`);
+        }
+        sel.innerHTML = opts.join("");
+        sel.value = target;
+      },
+
+      async loadStyleCards(showToast = false) {
+        try {
+          const data = await this.api("/api/wxbot/style-cards");
+          this.styleCardsOnline = Boolean(data.wxbot_online);
+          this.styleCards = Array.isArray(data.cards) ? data.cards : [];
+          document.getElementById("tab-count-cards").textContent = String(this.styleCards.length);
+          document.getElementById("wx-cards-status-hint").innerHTML = this.styleCardsOnline
+            ? `实时直连 Windows <code>:8765/style-cards</code> · 共 ${this.styleCards.length} 张预设卡`
+            : `Windows 离线（${this.esc(data.detail || "无法连接")}），上线后刷新即可管理画像卡库`;
+          this.populateChatStyleCardPicker();
+          this.renderStyleCards();
+          if (showToast) this.toast(this.styleCardsOnline ? "画像卡库已刷新" : "Windows 离线");
+        } catch (err) {
+          document.getElementById("wx-cards-list").innerHTML =
+            `<div class="wx-empty">画像卡库加载失败：${this.esc(err.message)}</div>`;
+        }
+      },
+
+      renderStyleCards() {
+        const listEl = document.getElementById("wx-cards-list");
+        if (!this.styleCardsOnline && this.styleCards.length === 0) {
+          listEl.innerHTML = `<div class="wx-empty">Windows <code>wxbot</code> 当前离线，上线后点击「刷新卡库」即可管理预设画像卡。</div>`;
+          return;
+        }
+        const filtered = this.styleCards.filter((c) => {
+          if (!this.styleCardQuery) return true;
+          const aliases = Array.isArray(c.aliases) ? c.aliases.join(" ") : "";
+          const hay = `${c.id || ""} ${c.name || ""} ${aliases} ${c.description || ""}`.toLowerCase();
+          return hay.includes(this.styleCardQuery);
+        });
+        if (filtered.length === 0) {
+          listEl.innerHTML = `<div class="wx-empty">当前筛选下暂无预设画像卡，可点击右上角「+ 新建画像卡」。</div>`;
+          return;
+        }
+        listEl.innerHTML = filtered.map((c) => {
+          const idEsc = this.esc(c.id);
+          const aliases = Array.isArray(c.aliases) ? c.aliases : [];
+          const preview = (c.style_card_text || "").slice(0, 180);
+          return `
+            <div class="wx-chat-row">
+              <div class="wx-chat-main">
+                <div class="wx-chat-title-line">
+                  <span class="wx-chat-name">${this.esc(c.name || c.id)}</span>
+                  <span class="wx-chat-id" title="点击复制卡 ID" onclick="App.copyText('${idEsc}', '已复制卡 ID')">${idEsc}</span>
+                  ${c.has_json ? `<span class="wx-pill wx-pill-ai">含 JSON</span>` : ""}
+                  ${aliases.map((a) => `<span class="wx-pill wx-pill-text">${this.esc(a)}</span>`).join("")}
+                </div>
+                ${c.description ? `<div class="wx-chat-preview" style="margin-bottom:0.25rem;color:var(--text-main);">${this.esc(c.description)}</div>` : ""}
+                ${preview ? `<div class="wx-chat-preview">${this.esc(preview)}${(c.style_card_text || "").length > 180 ? "…" : ""}</div>` : ""}
+              </div>
+              <div class="wx-chat-actions">
+                <button type="button" class="btn-action" onclick="App.openEditStyleCard('${idEsc}')">编辑</button>
+                <button type="button" class="btn-danger-sm" onclick="App.handleDeleteStyleCard('${idEsc}')">删除</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      },
+
+      openNewStyleCardEditor() {
+        this.editingCardId = null;
+        document.getElementById("card-ed-banner-title").textContent = "新建预设画像卡";
+        const idInput = document.getElementById("card-ed-id");
+        idInput.value = "";
+        idInput.disabled = false;
+        document.getElementById("card-ed-name").value = "";
+        document.getElementById("card-ed-aliases").value = "";
+        document.getElementById("card-ed-desc").value = "";
+        document.getElementById("card-ed-text").value = "";
+        document.getElementById("card-ed-json").value = "";
+        document.getElementById("btn-card-delete").classList.add("hidden");
+        const card = document.getElementById("wx-card-editor-card");
+        card.classList.remove("hidden");
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      },
+
+      async openEditStyleCard(cardId) {
+        try {
+          const data = await this.api(`/api/wxbot/style-cards/${encodeURIComponent(cardId)}`);
+          const cardObj = data.card || data;
+          this.editingCardId = cardId;
+          document.getElementById("card-ed-banner-title").textContent = `编辑画像卡：${cardObj.name || cardId}`;
+          const idInput = document.getElementById("card-ed-id");
+          idInput.value = cardObj.id || cardId;
+          idInput.disabled = true;
+          document.getElementById("card-ed-name").value = cardObj.name || "";
+          document.getElementById("card-ed-aliases").value = Array.isArray(cardObj.aliases) ? cardObj.aliases.join("、") : "";
+          document.getElementById("card-ed-desc").value = cardObj.description || "";
+          document.getElementById("card-ed-text").value = cardObj.style_card_text || "";
+          const rawJson = cardObj.style_card_json;
+          document.getElementById("card-ed-json").value =
+            (rawJson && typeof rawJson === "object") ? JSON.stringify(rawJson, null, 2) : (rawJson || "");
+          document.getElementById("btn-card-delete").classList.remove("hidden");
+          const el = document.getElementById("wx-card-editor-card");
+          el.classList.remove("hidden");
+          el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (err) {
+          this.toast(err.message || "读取画像卡详情失败");
+        }
+      },
+
+      closeStyleCardEditor() {
+        this.editingCardId = null;
+        document.getElementById("wx-card-editor-card").classList.add("hidden");
+      },
+
+      formatCardEditorJson() {
+        const ta = document.getElementById("card-ed-json");
+        const trimmed = ta.value.trim();
+        if (!trimmed) return this.toast("style_card_json 当前为空");
+        try {
+          ta.value = JSON.stringify(JSON.parse(trimmed), null, 2);
+          this.toast("JSON 校验通过并已格式化");
+        } catch (err) {
+          this.toast(`JSON 语法无效：${err.message}`);
+        }
+      },
+
+      async handleSaveStyleCard(e) {
+        e.preventDefault();
+        const id = (this.editingCardId || document.getElementById("card-ed-id").value).trim();
+        if (!id) return this.toast("请填写卡片 ID");
+        const name = document.getElementById("card-ed-name").value.trim();
+        const aliasesRaw = document.getElementById("card-ed-aliases").value.trim();
+        const aliases = aliasesRaw
+          ? aliasesRaw.split(/[,，、\n]+/).map((s) => s.trim()).filter(Boolean)
+          : [];
+        const description = document.getElementById("card-ed-desc").value.trim();
+        const style_card_text = document.getElementById("card-ed-text").value;
+        const jsonRaw = document.getElementById("card-ed-json").value.trim();
+        let style_card_json;
+        if (jsonRaw) {
+          try {
+            style_card_json = JSON.parse(jsonRaw);
+          } catch (err) {
+            return this.toast(`style_card_json 语法无效：${err.message}`);
+          }
+        }
+
+        const payload = {
+          action: "upsert",
+          id,
+          name,
+          aliases,
+          description,
+          style_card_text,
+        };
+        if (style_card_json !== undefined) {
+          payload.style_card_json = style_card_json;
+        }
+
+        try {
+          await this.api(`/api/wxbot/style-cards/${encodeURIComponent(id)}`, {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          this.toast(`画像卡「${name || id}」已保存`);
+          this.closeStyleCardEditor();
+          await this.loadStyleCards(false);
+        } catch (err) {
+          this.toast(err.message || "保存画像卡失败");
+        }
+      },
+
+      async handleDeleteStyleCard(cardId) {
+        if (!confirm(`确定删除画像卡 ${cardId}？`)) return;
+        try {
+          await this.api(`/api/wxbot/style-cards/${encodeURIComponent(cardId)}`, {
+            method: "POST",
+            body: JSON.stringify({ action: "delete", id: cardId }),
+          });
+          this.toast(`已删除画像卡 ${cardId}`);
+          if (this.editingCardId === cardId) this.closeStyleCardEditor();
+          await this.loadStyleCards(false);
+        } catch (err) {
+          this.toast(err.message || "删除画像卡失败");
         }
       },
     };

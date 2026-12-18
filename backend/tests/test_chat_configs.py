@@ -401,6 +401,340 @@ class ChatConfigApiTests(unittest.IsolatedAsyncioTestCase):
             r_sync_off = await self.api.post("/api/wxbot/chat-configs/sync", headers=AUTH_HEADER, json={"mode": "replace"})
             self.assertEqual(r_sync_off.status_code, 503)
 
+    async def test_memories_proxy_endpoints_auth_get_post_and_errors(self):
+        captured = []
+
+        def handler(request: httpx.Request):
+            body = json.loads(request.content) if request.content else None
+            captured.append((request.method, request.url.path, dict(request.url.params), request.headers.get("authorization"), body))
+
+            if request.method == "GET" and request.url.path == "/memories":
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "memories": [
+                            {
+                                "room_id": "18805451417@chatroom",
+                                "display_name": "松江区睡觉集中营",
+                                "chat_type": "group",
+                                "monitored": True,
+                                "rules_count": 2,
+                                "profiles_count": 3,
+                                "has_summary": True,
+                                "summary_preview": "大家在聊周末聚餐",
+                                "messages_since_summary": 5,
+                                "pending_lines_count": 4,
+                                "last_summary_at": "2026-12-18T10:00:00Z",
+                                "updated_at": "2026-12-18T10:05:00Z",
+                            }
+                        ],
+                    },
+                )
+
+            if request.method == "GET" and request.url.path == "/memories/18805451417@chatroom":
+                mem = {
+                    "room_id": "18805451417@chatroom",
+                    "display_name": "松江区睡觉集中营",
+                    "chat_type": "group",
+                    "persistent_rules": ["聊工作不插嘴"],
+                    "member_profiles": {
+                        "wxid_alice": {"nick": "Alice", "traits": ["爱喝咖啡"], "updated_at": "2026-12-18T09:00:00Z"}
+                    },
+                    "rolling_summary": "大家在聊周末聚餐",
+                    "messages_since_summary": 5,
+                    "pending_lines_count": 2,
+                    "last_summary_at": "2026-12-18T10:00:00Z",
+                    "updated_at": "2026-12-18T10:05:00Z",
+                }
+                if request.url.params.get("include_pending") == "1":
+                    mem["pending_summary_lines"] = ["Alice: 周六吃火锅吗", "Bob: 可以"]
+                return httpx.Response(200, json={"ok": True, "memory": mem})
+
+            if request.method == "POST" and request.url.path == "/memories/18805451417@chatroom":
+                if body and body.get("action") == "bad_action":
+                    return httpx.Response(400, json={"ok": False, "error": "invalid action"})
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "memory": {
+                            "room_id": "18805451417@chatroom",
+                            "display_name": "松江区睡觉集中营",
+                            "chat_type": "group",
+                            "persistent_rules": ["聊工作不插嘴", "吹水积极回复"],
+                            "member_profiles": {},
+                            "rolling_summary": "已更新",
+                            "messages_since_summary": 0,
+                            "pending_lines_count": 0,
+                        },
+                    },
+                )
+            return httpx.Response(404)
+
+        self.mock_bot(handler)
+
+        # 1. Auth guard
+        self.assertEqual((await self.api.get("/api/wxbot/memories")).status_code, 401)
+        self.assertEqual((await self.api.get("/api/wxbot/memories/18805451417@chatroom")).status_code, 401)
+        self.assertEqual((await self.api.post("/api/wxbot/memories/18805451417@chatroom", json={"action": "clear_pending"})).status_code, 401)
+        self.assertEqual((await self.api.post("/api/wxbot/memories", json={"room_id": "18805451417@chatroom", "action": "clear_pending"})).status_code, 401)
+
+        # 2. GET /api/wxbot/memories (summary list)
+        r_list = await self.api.get("/api/wxbot/memories", headers=AUTH_HEADER)
+        self.assertEqual(r_list.status_code, 200)
+        self.assertTrue(r_list.json()["wxbot_online"])
+        self.assertEqual(len(r_list.json()["memories"]), 1)
+        self.assertEqual(captured[-1][3], f"Bearer {BOT_TOKEN}")
+
+        # 3. GET /api/wxbot/memories/{room_id}?include_pending=1
+        r_one = await self.api.get("/api/wxbot/memories/18805451417@chatroom?include_pending=1", headers=AUTH_HEADER)
+        self.assertEqual(r_one.status_code, 200)
+        self.assertEqual(r_one.json()["memory"]["pending_summary_lines"], ["Alice: 周六吃火锅吗", "Bob: 可以"])
+        self.assertEqual(captured[-1][2].get("include_pending"), "1")
+
+        # 4. GET /api/wxbot/memories?room_id=...&include_pending=1
+        r_one_q = await self.api.get("/api/wxbot/memories?room_id=18805451417@chatroom&include_pending=1", headers=AUTH_HEADER)
+        self.assertEqual(r_one_q.status_code, 200)
+        self.assertEqual(r_one_q.json()["memory"]["room_id"], "18805451417@chatroom")
+
+        # 5. POST /api/wxbot/memories/{room_id} & POST /api/wxbot/memories (body room_id)
+        r_post1 = await self.api.post(
+            "/api/wxbot/memories/18805451417@chatroom",
+            headers=AUTH_HEADER,
+            json={"action": "add_rule", "rule_text": "吹水积极回复"},
+        )
+        self.assertEqual(r_post1.status_code, 200)
+        self.assertIn("吹水积极回复", r_post1.json()["memory"]["persistent_rules"])
+
+        r_post2 = await self.api.post(
+            "/api/wxbot/memories",
+            headers=AUTH_HEADER,
+            json={"room_id": "18805451417@chatroom", "action": "clear_pending"},
+        )
+        self.assertEqual(r_post2.status_code, 200)
+
+        # 6. Validation: missing room_id & Windows 400 passthrough
+        r_missing = await self.api.post("/api/wxbot/memories", headers=AUTH_HEADER, json={"action": "clear_pending"})
+        self.assertEqual(r_missing.status_code, 400)
+
+        r_bad = await self.api.post(
+            "/api/wxbot/memories/18805451417@chatroom",
+            headers=AUTH_HEADER,
+            json={"action": "bad_action"},
+        )
+        self.assertEqual(r_bad.status_code, 400)
+        self.assertIn("invalid action", r_bad.json()["detail"])
+
+        # 7. Offline fallback (list -> 200 offline, detail/post -> 503)
+        def offline(_req):
+            raise httpx.ConnectError("offline")
+
+        self.mock_bot(offline)
+        r_list_off = await self.api.get("/api/wxbot/memories", headers=AUTH_HEADER)
+        self.assertEqual(r_list_off.status_code, 200)
+        self.assertFalse(r_list_off.json()["wxbot_online"])
+        self.assertEqual(r_list_off.json()["memories"], [])
+
+        r_one_off = await self.api.get("/api/wxbot/memories/18805451417@chatroom", headers=AUTH_HEADER)
+        self.assertEqual(r_one_off.status_code, 503)
+
+        r_post_off = await self.api.post(
+            "/api/wxbot/memories/18805451417@chatroom",
+            headers=AUTH_HEADER,
+            json={"action": "clear_all"},
+        )
+        self.assertEqual(r_post_off.status_code, 503)
+
+    async def test_style_card_id_sync_and_clear_imitation(self):
+        captured = []
+
+        def handler(request: httpx.Request):
+            captured.append((request.url.path, json.loads(request.content)))
+            return httpx.Response(200, json={"ok": True})
+
+        self.mock_bot(handler)
+
+        # Default includes style_card_id: ""
+        init_pull = (await self.api.get("/api/chat-configs", headers=AUTH_HEADER)).json()
+        self.assertEqual(init_pull["defaults"]["style_card_id"], "")
+
+        # 1. WeChat /你是yc write-back sends both style_card_id & style_card (no push loop)
+        r_cmd = await self.api.post(
+            "/api/chat-configs",
+            headers=AUTH_HEADER,
+            json={
+                "room_id": "18805451417@chatroom",
+                "source": "wechat_cmd",
+                "style_card_id": "yc",
+                "style_card": "YC 语气特征正文",
+            },
+        )
+        self.assertEqual(r_cmd.status_code, 200)
+        self.assertEqual(captured, [])
+        pulled = (await self.api.get("/api/chat-configs", headers=AUTH_HEADER)).json()
+        room = pulled["chats"]["18805451417@chatroom"]
+        self.assertEqual(room["style_card_id"], "yc")
+        self.assertEqual(room["style_card"], "YC 语气特征正文")
+
+        # 2. Pi pushes style_card_id: "billy" while omitting style_card -> wxbot auto-fills
+        r_switch = await self.api.post(
+            "/api/chat-configs",
+            headers=AUTH_HEADER,
+            json={
+                "room_id": "18805451417@chatroom",
+                "source": "web_ui",
+                "style_card_id": "billy",
+            },
+        )
+        self.assertEqual(r_switch.status_code, 200)
+        self.assertTrue(r_switch.json()["pushed"])
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(captured[0][0], "/chat-configs")
+        self.assertEqual(captured[0][1]["style_card_id"], "billy")
+        self.assertNotIn("style_card", captured[0][1])
+        # Stale YC text was cleared locally when switching preset ID without custom text
+        self.assertEqual(r_switch.json()["effective_config"]["style_card_id"], "billy")
+        self.assertEqual(r_switch.json()["effective_config"]["style_card"], "")
+
+        # 3. Pi clears imitation mode via style_card_id: ""
+        r_clear = await self.api.post(
+            "/api/chat-configs",
+            headers=AUTH_HEADER,
+            json={
+                "room_id": "18805451417@chatroom",
+                "source": "web_ui",
+                "style_card_id": "",
+            },
+        )
+        self.assertEqual(r_clear.status_code, 200)
+        self.assertEqual(captured[-1][1]["style_card_id"], "")
+        self.assertEqual(r_clear.json()["effective_config"]["style_card_id"], "")
+        self.assertEqual(r_clear.json()["effective_config"]["style_card"], "")
+
+        # 4. Invalid style_card_id rejected with 400
+        for bad in (123, "x" * 81):
+            r_bad = await self.api.post(
+                "/api/chat-configs",
+                headers=AUTH_HEADER,
+                json={"room_id": "18805451417@chatroom", "style_card_id": bad},
+            )
+            self.assertEqual(r_bad.status_code, 400)
+
+    async def test_style_cards_proxy_endpoints_auth_get_post_and_errors(self):
+        captured = []
+
+        def handler(request: httpx.Request):
+            body = json.loads(request.content) if request.content else None
+            captured.append((request.method, request.url.path, dict(request.url.params), request.headers.get("authorization"), body))
+
+            if request.method == "GET" and request.url.path == "/style-cards":
+                card = {
+                    "id": "yc",
+                    "name": "YC",
+                    "aliases": ["yc", "宇哥"],
+                    "description": "YC 默认画像卡",
+                    "source_profile_id": "prof_yc",
+                    "style_card_text": "简短吐槽风",
+                    "has_json": True,
+                    "updated_at": "2026-12-18T11:00:00Z",
+                }
+                if request.url.params.get("include_json") == "1":
+                    card["style_card_json"] = {"tone": "witty"}
+                return httpx.Response(200, json={"ok": True, "cards": [card]})
+
+            if request.method == "GET" and request.url.path == "/style-cards/yc":
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "card": {
+                            "id": "yc",
+                            "name": "YC",
+                            "aliases": ["yc"],
+                            "description": "YC 默认画像卡",
+                            "style_card_text": "简短吐槽风",
+                            "style_card_json": {"tone": "witty"},
+                        },
+                    },
+                )
+
+            if request.method == "GET" and request.url.path == "/style-cards/missing":
+                return httpx.Response(404, json={"ok": False, "error": "style card not found"})
+
+            if request.method == "POST" and request.url.path in ("/style-cards", "/style-cards/yc_early"):
+                if body and body.get("action") == "bad":
+                    return httpx.Response(400, json={"ok": False, "error": "unsupported action"})
+                if body and body.get("action") == "delete":
+                    return httpx.Response(200, json={"ok": True, "deleted": body.get("id") or "yc_early"})
+                return httpx.Response(200, json={"ok": True, "card": {"id": body.get("id") or "yc_early", "name": body.get("name", "")}})
+
+            return httpx.Response(404)
+
+        self.mock_bot(handler)
+
+        # 1. Auth guard
+        self.assertEqual((await self.api.get("/api/wxbot/style-cards")).status_code, 401)
+        self.assertEqual((await self.api.get("/api/wxbot/style-cards/yc")).status_code, 401)
+        self.assertEqual((await self.api.post("/api/wxbot/style-cards", json={"action": "upsert", "id": "yc"})).status_code, 401)
+        self.assertEqual((await self.api.post("/api/wxbot/style-cards/yc", json={"action": "delete"})).status_code, 401)
+
+        # 2. GET /api/wxbot/style-cards & ?include_json=1
+        r_list = await self.api.get("/api/wxbot/style-cards?include_json=1", headers=AUTH_HEADER)
+        self.assertEqual(r_list.status_code, 200)
+        self.assertTrue(r_list.json()["wxbot_online"])
+        self.assertEqual(r_list.json()["cards"][0]["style_card_json"], {"tone": "witty"})
+        self.assertEqual(captured[-1][2].get("include_json"), "1")
+        self.assertEqual(captured[-1][3], f"Bearer {BOT_TOKEN}")
+
+        # 3. GET /api/wxbot/style-cards/{card_id} (200 & 404)
+        r_one = await self.api.get("/api/wxbot/style-cards/yc", headers=AUTH_HEADER)
+        self.assertEqual(r_one.status_code, 200)
+        self.assertEqual(r_one.json()["card"]["style_card_text"], "简短吐槽风")
+
+        r_404 = await self.api.get("/api/wxbot/style-cards/missing", headers=AUTH_HEADER)
+        self.assertEqual(r_404.status_code, 404)
+
+        # 4. POST /api/wxbot/style-cards (upsert via body) & POST /api/wxbot/style-cards/{card_id} (delete + 400)
+        r_up = await self.api.post(
+            "/api/wxbot/style-cards",
+            headers=AUTH_HEADER,
+            json={"action": "upsert", "id": "yc_early", "name": "YC Early", "style_card_text": "早期风格"},
+        )
+        self.assertEqual(r_up.status_code, 200)
+        self.assertEqual(r_up.json()["card"]["id"], "yc_early")
+
+        r_del = await self.api.post(
+            "/api/wxbot/style-cards/yc_early",
+            headers=AUTH_HEADER,
+            json={"action": "delete", "id": "yc_early"},
+        )
+        self.assertEqual(r_del.status_code, 200)
+        self.assertEqual(r_del.json()["deleted"], "yc_early")
+
+        r_bad = await self.api.post(
+            "/api/wxbot/style-cards/yc_early",
+            headers=AUTH_HEADER,
+            json={"action": "bad"},
+        )
+        self.assertEqual(r_bad.status_code, 400)
+
+        # 5. Offline fallback (list -> 200 offline, detail/post -> 503)
+        def offline(_req):
+            raise httpx.ConnectError("offline")
+
+        self.mock_bot(offline)
+        r_off_list = await self.api.get("/api/wxbot/style-cards", headers=AUTH_HEADER)
+        self.assertEqual(r_off_list.status_code, 200)
+        self.assertFalse(r_off_list.json()["wxbot_online"])
+        self.assertEqual(r_off_list.json()["cards"], [])
+
+        self.assertEqual((await self.api.get("/api/wxbot/style-cards/yc", headers=AUTH_HEADER)).status_code, 503)
+        self.assertEqual(
+            (await self.api.post("/api/wxbot/style-cards", headers=AUTH_HEADER, json={"action": "delete", "id": "yc"})).status_code,
+            503,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
