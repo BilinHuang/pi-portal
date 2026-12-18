@@ -19,5 +19,6 @@ python3 -m pip install -q -r backend/requirements.txt
 echo "🌱 正在初始化数据库与测试数据..."
 python3 backend/seed_data.py
 
-echo "🚀 启动 Pi Stealth Portal (开发模式): http://127.0.0.1:8000"
-exec python3 -m uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
+DEV_HOST="${PORTAL_DEV_HOST:-127.0.0.1}"
+echo "🚀 启动 Pi Stealth Portal (开发模式): http://${DEV_HOST}:8000"
+exec python3 -m uvicorn backend.app.main:app --reload --host "$DEV_HOST" --port 8000

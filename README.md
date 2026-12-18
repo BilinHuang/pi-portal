@@ -125,6 +125,8 @@ cd /path/to/portal
 ```
 脚本会自动创建 `.venv`、使用 `python3 -m pip` 安装依赖、执行 `seed_data.py` 同步数据库及表结构迁移，并在 `http://127.0.0.1:8000` 启动热重载服务。
 
+如需在可信局域网内用 iPhone 调试，先停止原来的开发服务，再运行 `PORTAL_DEV_HOST=0.0.0.0 ./scripts/run_dev.sh`。这会在所有 IPv4 接口上开放 HTTP 8000 端口。用 `scutil --get LocalHostName` 查看 Mac 的 Bonjour 主机名，在同一 Wi-Fi 下用 `http://<主机名>.local:8000` 连接，并允许 App 访问本地网络。
+
 ### 2. 树莓派生产部署与一键更新
 - 首次部署运行 `./scripts/deploy_pi.sh` 创建 systemd 服务并生成持久化签名密钥。
 - 日常更新运行 `./scripts/update_pi.sh`，脚本会自动完成 `git pull`、依赖更新、执行 `seed_data.py --revoke-demo-codes` 同步迁移并清理演示凭据、重启 `pi-dashboard` 服务、执行本机 HTTP 健康检查并推送部署结果。
