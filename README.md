@@ -45,7 +45,7 @@
 - **家庭菜谱 (`/apps/family-recipes`)**、**音乐串流 (`/apps/music-stream`)**、**私人影院 (`/apps/midnight-cinema`)**、**私密归档 (`/apps/secret-archive`)**。
 
 #### 🛠️ 运维、网络与自动化
-- **微信定时助手 (`/apps/wxbot-scheduler`)**：独立子应用，集成 Windows 微信机器人状态监控、远程暂停/恢复与 APScheduler 定时任务中心，支持 `once` / `cron`、时区配置、纯文本与 `ai_prompt` 模板任务、在线编辑及 3 秒超时自动降级 Bark。
+- **微信 Bot 后台 (`/apps/wxbot-scheduler`)**：支持按会话设置热情度、发散度、人设和回复规则，并与 Windows 微信机器人双向同步（见[聊天配置 API 契约](docs/PI_CHAT_CONFIG_API.md)）。同时提供 Windows 微信机器人状态监控、远程暂停/恢复与 APScheduler 定时任务中心，支持 `once` / `cron`、时区配置、纯文本与 `ai_prompt` 模板任务、在线编辑及 3 秒超时自动降级 Bark。
 - **网络隧道 (`/apps/wireguard-panel`)**：Cloudflare 入口路由总览与双通道回程代理（sing-box）管理。
 - **Pi 按需唤醒控制 (`/apps/pi-power-console`)**：管理 `systemd-socket-proxyd` 单元及各服务空闲自动下线时长（默认 `10m`）。
 - **连接测速 (`/apps/speedtest-node`)**：纯内存流式测量时钟偏差（Clock Offset）、Ping RTT、网络抖动与上下行带宽，零 TF 卡写入损耗。

@@ -186,9 +186,9 @@ APP_REGISTRY: Tuple[AppSpec, ...] = (
     ),
     AppSpec(
         slug="wxbot-scheduler",
-        name="微信定时助手",
-        description="Windows 微信机器人开关控制与 AI 定时推送调度中心（3s 降级 Bark）。",
-        icon="💬",
+        name="微信 Bot 后台",
+        description="Windows 微信机器人总控台：会话热情度/人设/回复规则同步、全局开关与 AI 定时推送调度。",
+        icon="🤖",
         tier="15+",
         status="active",
         sort_order=5,

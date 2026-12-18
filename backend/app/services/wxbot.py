@@ -156,3 +156,84 @@ async def send_wxbot_message(
         return False, "timeout"
     except httpx.HTTPError:
         return False, "connection_error"
+
+
+async def fetch_wxbot_chats(client: httpx.AsyncClient) -> Tuple[bool, Dict[str, Any]]:
+    """Query {WIN_BOT_URL}/chats with a strict 3-second timeout."""
+    if not is_wxbot_configured():
+        return False, {"online": False, "detail": "WIN_BOT_URL is not configured"}
+    url = f"{config.WIN_BOT_URL.rstrip('/')}/chats"
+    try:
+        response = await asyncio.wait_for(
+            client.get(url, headers=_bot_headers(), timeout=WXBOT_TIMEOUT_SECONDS),
+            timeout=WXBOT_TIMEOUT_SECONDS,
+        )
+        if response.status_code != 200:
+            return False, {"online": False, "detail": f"WxBot returned HTTP {response.status_code}"}
+        data = response.json()
+        if not isinstance(data, dict):
+            return False, {"online": False, "detail": "Invalid response from WxBot"}
+        return True, data
+    except (asyncio.TimeoutError, httpx.TimeoutException):
+        return False, {"online": False, "detail": "WxBot request timed out"}
+    except (httpx.HTTPError, ValueError):
+        return False, {"online": False, "detail": "Unable to connect to WxBot"}
+
+
+async def fetch_wxbot_chat_configs(client: httpx.AsyncClient) -> Tuple[bool, Dict[str, Any]]:
+    """Query {WIN_BOT_URL}/chat-configs with a strict 3-second timeout."""
+    if not is_wxbot_configured():
+        return False, {"online": False, "detail": "WIN_BOT_URL is not configured"}
+    url = f"{config.WIN_BOT_URL.rstrip('/')}/chat-configs"
+    try:
+        response = await asyncio.wait_for(
+            client.get(url, headers=_bot_headers(), timeout=WXBOT_TIMEOUT_SECONDS),
+            timeout=WXBOT_TIMEOUT_SECONDS,
+        )
+        if response.status_code != 200:
+            return False, {"online": False, "detail": f"WxBot returned HTTP {response.status_code}"}
+        data = response.json()
+        if not isinstance(data, dict):
+            return False, {"online": False, "detail": "Invalid response from WxBot"}
+        return True, data
+    except (asyncio.TimeoutError, httpx.TimeoutException):
+        return False, {"online": False, "detail": "WxBot request timed out"}
+    except (httpx.HTTPError, ValueError):
+        return False, {"online": False, "detail": "Unable to connect to WxBot"}
+
+
+async def push_wxbot_chat_configs(
+    payload: Dict[str, Any],
+    client: httpx.AsyncClient,
+) -> Tuple[bool, Dict[str, Any]]:
+    """Push chat config update/reset/replace/pull to {WIN_BOT_URL}/chat-configs (3s timeout)."""
+    if not is_wxbot_configured():
+        return False, {"online": False, "detail": "WIN_BOT_URL is not configured"}
+    url = f"{config.WIN_BOT_URL.rstrip('/')}/chat-configs"
+    try:
+        response = await asyncio.wait_for(
+            client.post(
+                url,
+                headers=_bot_headers(),
+                json=payload,
+                timeout=WXBOT_TIMEOUT_SECONDS,
+            ),
+            timeout=WXBOT_TIMEOUT_SECONDS,
+        )
+        try:
+            data = response.json()
+            if not isinstance(data, dict):
+                data = {}
+        except ValueError:
+            data = {}
+        if response.status_code != 200:
+            return False, {
+                "online": True,
+                "status_code": response.status_code,
+                "detail": data.get("error") or data.get("detail") or f"WxBot returned HTTP {response.status_code}",
+            }
+        return True, data
+    except (asyncio.TimeoutError, httpx.TimeoutException):
+        return False, {"online": False, "detail": "WxBot request timed out"}
+    except httpx.HTTPError:
+        return False, {"online": False, "detail": "Unable to connect to WxBot"}

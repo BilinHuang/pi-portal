@@ -7,18 +7,19 @@
   <link rel="stylesheet" href="/static/css/style.css?v=3.7" />
   <script src="/static/js/appearance.js?v=2"></script>
   <style>
-    .wx-shell { max-width: 960px; padding-top: 1.5rem; padding-bottom: 3rem; }
+    .wx-shell { max-width: 1020px; padding-top: 1.4rem; padding-bottom: 3.5rem; }
     .wx-topbar {
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
       flex-wrap: wrap;
       gap: 0.75rem;
-      margin-bottom: 1rem;
+      margin-bottom: 0.85rem;
     }
-    .wx-title-group { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+    .wx-title-group { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
     .wx-title-group .large-title { margin-bottom: 0; }
     .wx-actions { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+
     .wx-status-badge {
       display: inline-flex;
       align-items: center;
@@ -39,14 +40,80 @@
     .wx-badge-paused { background: rgba(255, 159, 10, 0.14); color: #b25000; }
     .wx-badge-game { background: rgba(175, 82, 222, 0.14); color: #8944ab; }
     .wx-badge-offline { background: var(--fill-soft); color: var(--text-muted); }
+    .wx-ver-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      background: var(--fill-soft);
+      color: var(--text-muted);
+    }
+    .wx-ver-synced { background: rgba(52, 199, 89, 0.12); color: #248a3d; }
+    .wx-ver-lag { background: rgba(255, 159, 10, 0.14); color: #b25000; }
+
     @media (prefers-color-scheme: dark) {
-      :root[data-theme="auto"] .wx-badge-running { color: #30d158; }
-      :root[data-theme="auto"] .wx-badge-paused { color: #ff9f0a; }
+      :root[data-theme="auto"] .wx-badge-running,
+      :root[data-theme="auto"] .wx-ver-synced { color: #30d158; }
+      :root[data-theme="auto"] .wx-badge-paused,
+      :root[data-theme="auto"] .wx-ver-lag { color: #ff9f0a; }
       :root[data-theme="auto"] .wx-badge-game { color: #bf5af2; }
     }
-    :root[data-theme="dark"] .wx-badge-running { color: #30d158; }
-    :root[data-theme="dark"] .wx-badge-paused { color: #ff9f0a; }
+    :root[data-theme="dark"] .wx-badge-running,
+    :root[data-theme="dark"] .wx-ver-synced { color: #30d158; }
+    :root[data-theme="dark"] .wx-badge-paused,
+    :root[data-theme="dark"] .wx-ver-lag { color: #ff9f0a; }
     :root[data-theme="dark"] .wx-badge-game { color: #bf5af2; }
+
+    /* Segmented Tabs */
+    .wx-tabs {
+      display: inline-flex;
+      gap: 0.25rem;
+      padding: 0.25rem;
+      border-radius: 12px;
+      background: var(--fill-soft);
+      margin-bottom: 1.15rem;
+      flex-wrap: wrap;
+    }
+    .wx-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 0.45rem 0.95rem;
+      border-radius: 9px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .wx-tab.active {
+      background: var(--bg-card);
+      color: var(--text-main);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+    .wx-tab-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.25rem;
+      height: 1.2rem;
+      padding: 0 0.35rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      background: var(--fill-soft);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .wx-tab.active .wx-tab-count {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
 
     .wx-filter-bar {
       display: flex;
@@ -56,7 +123,7 @@
       gap: 0.65rem;
       margin-bottom: 0.85rem;
     }
-    .wx-filter-pills { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+    .wx-filter-pills { display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
     .wx-filter-pill {
       background: var(--fill-soft);
       color: var(--text-muted);
@@ -71,6 +138,21 @@
     .wx-filter-pill.active {
       background: var(--accent);
       color: #ffffff;
+    }
+    .wx-search-input {
+      background: var(--fill-soft);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 0.34rem 0.85rem;
+      color: var(--text-main);
+      font-size: 0.82rem;
+      outline: none;
+      min-width: 190px;
+    }
+    .wx-search-input:focus {
+      background: var(--bg-card);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }
 
     .wx-form-card { margin-bottom: 1.1rem; }
@@ -103,13 +185,18 @@
       .wx-form-grid, .wx-form-grid-2 { grid-template-columns: 1fr; }
     }
     .wx-field label {
-      display: block;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
       font-size: 0.76rem;
       color: var(--text-muted);
       margin-bottom: 0.28rem;
       font-weight: 500;
+      gap: 0.5rem;
     }
-    .wx-field input,
+    .wx-field input[type="text"],
+    .wx-field input[type="number"],
+    .wx-field input[type="datetime-local"],
     .wx-field select,
     .wx-field textarea {
       width: 100%;
@@ -129,13 +216,17 @@
       border-color: var(--accent);
       box-shadow: 0 0 0 3px var(--accent-soft);
     }
+    .wx-mono {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.76rem;
+    }
     .wx-form-footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 0.65rem;
-      margin-top: 0.65rem;
+      margin-top: 0.75rem;
     }
     .wx-checkbox {
       display: inline-flex;
@@ -146,6 +237,190 @@
       cursor: pointer;
     }
 
+    /* Slider + Enthusiasm Tier Panel */
+    .wx-slider-box {
+      padding: 0.75rem 0.85rem;
+      border-radius: 12px;
+      background: var(--fill-soft);
+      margin-bottom: 0.75rem;
+    }
+    .wx-slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.45rem;
+    }
+    .wx-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .wx-slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .wx-slider-num {
+      width: 66px !important;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    .wx-tier-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.45rem;
+      margin-top: 0.6rem;
+    }
+    @media (max-width: 640px) {
+      .wx-tier-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .wx-metric-chip {
+      background: var(--bg-card);
+      border-radius: 8px;
+      padding: 0.35rem 0.55rem;
+      font-size: 0.74rem;
+    }
+    .wx-metric-chip span { display: block; color: var(--text-muted); font-size: 0.7rem; }
+    .wx-metric-chip strong { color: var(--text-main); font-variant-numeric: tabular-nums; }
+    .wx-tier-desc {
+      margin-top: 0.45rem;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    /* Quick example chips */
+    .wx-chips-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin-top: 0.35rem;
+    }
+    .wx-chip-btn {
+      border: none;
+      background: var(--fill-soft);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 0.22rem 0.6rem;
+      font-size: 0.73rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .wx-chip-btn:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* Chat List Cards */
+    .wx-chat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.85rem;
+      padding: 0.9rem 1rem;
+      flex-wrap: wrap;
+    }
+    .wx-chat-row.is-disabled { opacity: 0.65; }
+    .wx-chat-main { flex: 1 1 380px; min-width: 0; }
+    .wx-chat-title-line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.35rem;
+    }
+    .wx-chat-name { font-size: 0.96rem; font-weight: 600; color: var(--text-main); }
+    .wx-chat-id {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      background: var(--fill-soft);
+      padding: 0.12rem 0.45rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .wx-chat-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-bottom: 0.35rem;
+      font-size: 0.77rem;
+    }
+    .wx-chat-preview {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .wx-chat-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    /* Toggle Switch */
+    .wx-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      cursor: pointer;
+      font-size: 0.82rem;
+      user-select: none;
+    }
+    .wx-switch input { display: none; }
+    .wx-switch-track {
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--fill-soft);
+      border: 1px solid rgba(128, 128, 128, 0.25);
+      position: relative;
+      transition: background 0.18s ease;
+      flex-shrink: 0;
+    }
+    .wx-switch-track::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      transition: transform 0.18s ease;
+    }
+    .wx-switch input:checked + .wx-switch-track {
+      background: #34c759;
+      border-color: transparent;
+    }
+    .wx-switch input:checked + .wx-switch-track::after {
+      transform: translateX(16px);
+    }
+
+    /* Pills & Status */
+    .wx-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.14rem 0.48rem;
+      border-radius: 6px;
+      font-size: 0.73rem;
+      font-weight: 600;
+    }
+    .wx-pill-ai { background: rgba(175, 82, 222, 0.14); color: #8944ab; }
+    .wx-pill-text { background: var(--fill-soft); color: var(--text-muted); }
+    .wx-pill-type { background: var(--accent-soft); color: var(--accent); }
+    .wx-pill-tz { background: var(--fill-soft); color: var(--text-muted); font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+    .wx-pill-green { background: rgba(52, 199, 89, 0.14); color: #248a3d; }
+    .wx-pill-orange { background: rgba(255, 159, 10, 0.14); color: #b25000; }
+
+    /* Tasks */
     .wx-task-row {
       display: flex;
       justify-content: space-between;
@@ -164,18 +439,6 @@
       font-size: 0.78rem;
       color: var(--text-muted);
     }
-    .wx-pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 0.14rem 0.48rem;
-      border-radius: 6px;
-      font-size: 0.73rem;
-      font-weight: 600;
-    }
-    .wx-pill-ai { background: rgba(175, 82, 222, 0.14); color: #8944ab; }
-    .wx-pill-text { background: var(--fill-soft); color: var(--text-muted); }
-    .wx-pill-type { background: var(--accent-soft); color: var(--accent); }
-    .wx-pill-tz { background: var(--fill-soft); color: var(--text-muted); font-family: ui-monospace, "SF Mono", Menlo, monospace; }
     .wx-task-time { font-weight: 600; color: var(--text-main); font-variant-numeric: tabular-nums; }
     .wx-task-target {
       font-weight: 600;
@@ -219,15 +482,70 @@
     .wx-st-failed { background: rgba(255, 59, 48, 0.14); color: #d70015; }
     @media (prefers-color-scheme: dark) {
       :root[data-theme="auto"] .wx-pill-ai { color: #bf5af2; }
+      :root[data-theme="auto"] .wx-pill-green,
       :root[data-theme="auto"] .wx-st-wechat { color: #30d158; }
+      :root[data-theme="auto"] .wx-pill-orange,
       :root[data-theme="auto"] .wx-st-bark { color: #ff9f0a; }
       :root[data-theme="auto"] .wx-st-failed { color: #ff453a; }
     }
     :root[data-theme="dark"] .wx-pill-ai { color: #bf5af2; }
+    :root[data-theme="dark"] .wx-pill-green,
     :root[data-theme="dark"] .wx-st-wechat { color: #30d158; }
+    :root[data-theme="dark"] .wx-pill-orange,
     :root[data-theme="dark"] .wx-st-bark { color: #ff9f0a; }
     :root[data-theme="dark"] .wx-st-failed { color: #ff453a; }
 
+    /* Commands Reference Table */
+    .wx-cmd-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.55rem;
+    }
+    @media (max-width: 720px) {
+      .wx-cmd-grid { grid-template-columns: 1fr; }
+    }
+    .wx-cmd-item {
+      padding: 0.65rem 0.8rem;
+      border-radius: 10px;
+      background: var(--fill-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .wx-cmd-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .wx-cmd-code {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .wx-cmd-desc { font-size: 0.77rem; color: var(--text-muted); line-height: 1.4; }
+
+    .wx-details {
+      margin-top: 0.65rem;
+      border-radius: 10px;
+      background: var(--fill-soft);
+      padding: 0.55rem 0.75rem;
+    }
+    .wx-details summary {
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .wx-details-body { margin-top: 0.6rem; }
+
+    .wx-section-title {
+      font-size: 1rem;
+      font-weight: 600;
+      margin: 0 0 0.65rem;
+      color: var(--text-main);
+    }
     .wx-empty {
       padding: 2rem 1rem;
       text-align: center;
@@ -244,153 +562,562 @@
       <div class="wx-title-group">
         <h1 class="large-title">__SERVICE_NAME__</h1>
         <span class="wx-status-badge wx-badge-offline" id="wx-status-badge">离线</span>
+        <span class="wx-ver-badge" id="wx-ver-badge">主库 v-</span>
       </div>
       <div class="wx-actions">
         <button type="button" class="btn btn-outline" id="btn-wx-toggle" disabled>暂停 / 恢复</button>
-        <button type="button" class="btn btn-accent" id="btn-wx-new">+ 新增任务</button>
+        <button type="button" class="btn btn-outline" id="btn-wx-sync" disabled>全量同步</button>
         <button type="button" class="btn btn-ghost" id="btn-wx-refresh">刷新</button>
       </div>
     </div>
 
-    <p class="group-footnote" style="margin-top:-0.35rem;margin-bottom:1rem;">
-      Windows 微信机器人远程开关与定时任务调度中心 · 到点优先推送微信（3 秒超时自动降级 Bark），支持纯文本提醒与 AI 定时生成模板。
+    <p class="group-footnote" style="margin-top:-0.3rem;margin-bottom:0.9rem;">
+      树莓派 24h 主库控制面 ↔ Windows <code>wxbot</code> 实时热推 · 电脑关机也可离线编辑会话人设/热情度/回复规则与定时推送任务。
     </p>
 
-    <section class="card wx-form-card hidden" id="wx-form-card">
-      <form id="form-wx-task">
-        <div class="wx-form-banner hidden" id="wx-form-banner">
-          <span id="wx-form-banner-text">正在编辑任务</span>
-          <button type="button" class="btn-action" id="btn-wx-cancel-edit">取消编辑</button>
-        </div>
+    <div class="wx-tabs" role="tablist">
+      <button type="button" class="wx-tab active" data-tab="chats" role="tab">
+        会话设定 <span class="wx-tab-count" id="tab-count-chats">0</span>
+      </button>
+      <button type="button" class="wx-tab" data-tab="tasks" role="tab">
+        定时任务 <span class="wx-tab-count" id="tab-count-tasks">0</span>
+      </button>
+      <button type="button" class="wx-tab" data-tab="defaults" role="tab">
+        全局默认 &amp; 指令
+      </button>
+    </div>
 
-        <div class="wx-form-grid">
-          <div class="wx-field">
-            <label for="wx-task-type">任务类型</label>
-            <select id="wx-task-type">
-              <option value="text" selected>纯文本提醒 (text)</option>
-              <option value="ai_prompt">AI 定时生成 (ai_prompt)</option>
-            </select>
-          </div>
-          <div class="wx-field">
-            <label for="wx-task-trigger">触发方式</label>
-            <select id="wx-task-trigger">
-              <option value="once" selected>一次性 (once)</option>
-              <option value="cron">周期 (cron)</option>
-            </select>
-          </div>
-          <div class="wx-field">
-            <label for="wx-task-tz">调度时区</label>
-            <select id="wx-task-tz">
-              <option value="Australia/Sydney" selected>Australia/Sydney (悉尼)</option>
-              <option value="Asia/Shanghai">Asia/Shanghai (上海/北京)</option>
-              <option value="Asia/Tokyo">Asia/Tokyo (东京)</option>
-              <option value="UTC">UTC</option>
-            </select>
-          </div>
+    <!-- ==================== TAB 1: 会话设定 ==================== -->
+    <section id="panel-chats">
+      <div class="wx-filter-bar">
+        <div class="wx-filter-pills" id="wx-chat-filters">
+          <button type="button" class="wx-filter-pill active" data-filter="all">全部</button>
+          <button type="button" class="wx-filter-pill" data-filter="group">群聊</button>
+          <button type="button" class="wx-filter-pill" data-filter="private">私聊</button>
+          <button type="button" class="wx-filter-pill" data-filter="override">已自定义</button>
         </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <input type="search" id="wx-chat-search" class="wx-search-input" placeholder="搜索群名 / 好友 / room_id..." />
+          <button type="button" class="btn btn-accent" id="btn-chat-add">+ 添加会话</button>
+        </div>
+      </div>
 
-        <div class="wx-form-grid">
-          <div class="wx-field">
-            <label for="wx-task-datetime" id="wx-time-label">执行时间</label>
-            <input type="datetime-local" id="wx-task-datetime" required />
-            <input type="text" id="wx-task-cron" class="hidden" placeholder="5 位 Cron，如 0 9 * * *" />
+      <!-- Manual Add Chat Card -->
+      <section class="card wx-form-card hidden" id="wx-add-chat-card">
+        <form id="form-add-chat">
+          <div class="wx-form-grid-2">
+            <div class="wx-field">
+              <label for="add-chat-room-id">会话 room_id（群 @chatroom 或好友 wxid_）</label>
+              <input type="text" id="add-chat-room-id" placeholder="如 18805451417@chatroom 或 wxid_xxx" required />
+            </div>
+            <div class="wx-field">
+              <label for="add-chat-display-name">展示名称（display_name）</label>
+              <input type="text" id="add-chat-display-name" maxlength="120" placeholder="如 松江区睡觉集中营" />
+            </div>
           </div>
-          <div class="wx-field">
-            <label for="wx-task-room-name">推送对象名称（展示名）</label>
-            <input type="text" id="wx-task-room-name" placeholder="如 Billy 或 松江区睡觉集中营" />
+          <div class="wx-form-footer" style="margin-top:0.2rem;">
+            <span class="secondary" style="font-size:0.78rem;">Windows 在线时会自动从 <code>/chats</code> 拉取监听会话，无需手抄。</span>
+            <div style="display:flex;gap:0.45rem;">
+              <button type="button" class="btn btn-ghost" id="btn-add-chat-cancel">取消</button>
+              <button type="submit" class="btn btn-accent">进入设定</button>
+            </div>
           </div>
-          <div class="wx-field">
-            <label for="wx-task-room-id">微信 ID / 群 ID（留空仅推 Bark）</label>
-            <input type="text" id="wx-task-room-id" placeholder="如 wxid_... 或 ...@chatroom" />
-          </div>
-        </div>
+        </form>
+      </section>
 
-        <div class="wx-field" style="margin-bottom:0.65rem;">
-          <label for="wx-task-content" id="wx-content-label">提醒内容</label>
-          <textarea id="wx-task-content" rows="2" placeholder="输入到点推送内容..." required></textarea>
-        </div>
+      <!-- Per-Chat Editor Panel -->
+      <section class="card wx-form-card hidden" id="wx-chat-editor-card">
+        <form id="form-chat-editor">
+          <div class="wx-form-banner">
+            <div>
+              <span id="ed-banner-title">编辑会话设定</span>
+              <span class="wx-mono" id="ed-banner-id" style="margin-left:0.45rem;opacity:0.85;"></span>
+            </div>
+            <button type="button" class="btn-action" id="btn-ed-close">收起</button>
+          </div>
 
-        <div class="wx-form-grid-2 hidden" id="wx-ai-fields">
-          <div class="wx-field">
-            <label for="wx-task-format">输出格式要求（format_spec，选填）</label>
-            <textarea id="wx-task-format" rows="2" placeholder="如：分条列出、不带多余寒暄、保留两位小数"></textarea>
+          <div class="wx-form-grid">
+            <div class="wx-field">
+              <label for="ed-display-name">展示名称（display_name）</label>
+              <input type="text" id="ed-display-name" maxlength="120" placeholder="仅展示用会话名称" />
+            </div>
+            <div class="wx-field">
+              <label for="ed-max-chars">单群字数上限（40~800，留空=220）</label>
+              <input type="number" id="ed-max-chars" min="40" max="800" step="10" placeholder="沿用全局默认 (220)" />
+            </div>
+            <div class="wx-field" style="display:flex;flex-direction:column;justify-content:center;">
+              <label>单群软开关（enabled）</label>
+              <label class="wx-switch" style="margin-top:0.25rem;">
+                <input type="checkbox" id="ed-enabled" checked />
+                <span class="wx-switch-track"></span>
+                <span id="ed-enabled-label">开启机器人回复</span>
+              </label>
+            </div>
           </div>
-          <div class="wx-field">
-            <label for="wx-task-sources">指定信源（sources，选填，逗号或换行分隔）</label>
-            <textarea id="wx-task-sources" rows="2" placeholder="如：XE 实时汇率、中行现汇卖出价"></textarea>
-          </div>
-        </div>
 
-        <div class="wx-form-footer">
-          <label class="wx-checkbox">
-            <input type="checkbox" id="wx-task-bark" checked />
-            <span>微信超时 / 离线 / 503 时 3s 内自动降级 Bark 推送</span>
-          </label>
-          <div style="display:flex;gap:0.45rem;">
-            <button type="button" class="btn btn-ghost" id="btn-wx-cancel">取消</button>
-            <button type="submit" class="btn btn-accent" id="btn-wx-submit">添加任务</button>
+          <!-- Enthusiasm Slider -->
+          <div class="wx-slider-box">
+            <div class="wx-slider-head">
+              <strong style="font-size:0.86rem;">热情度 / 话痨度（enthusiasm）</strong>
+              <span class="wx-pill wx-pill-type" id="ed-enth-tier-badge">正常自然</span>
+            </div>
+            <div class="wx-slider-row">
+              <input type="range" id="ed-enth-range" min="0" max="100" step="1" value="50" />
+              <input type="number" id="ed-enth-num" class="wx-slider-num" min="0" max="100" value="50" />
+            </div>
+            <div class="wx-tier-metrics" id="ed-enth-metrics"></div>
+            <div class="wx-tier-desc" id="ed-enth-desc"></div>
           </div>
-        </div>
-      </form>
+
+          <!-- Temperature + Persona Preset -->
+          <div class="wx-form-grid-2">
+            <div class="wx-slider-box" style="margin-bottom:0;">
+              <div class="wx-slider-head">
+                <strong style="font-size:0.84rem;">采样发散度（temperature）</strong>
+                <label class="wx-checkbox" style="font-size:0.78rem;">
+                  <input type="checkbox" id="ed-temp-default" checked />
+                  <span>默认 0.7 (null)</span>
+                </label>
+              </div>
+              <div class="wx-slider-row">
+                <input type="range" id="ed-temp-range" min="0" max="1.5" step="0.05" value="0.7" disabled />
+                <input type="number" id="ed-temp-num" class="wx-slider-num" min="0" max="1.5" step="0.05" value="0.7" disabled />
+              </div>
+              <div class="wx-tier-desc">仅影响闲聊与创意发散；<code>fact_check</code> 事实纠错恒定锁 <code>0.4</code>。</div>
+            </div>
+
+            <div class="wx-slider-box" style="margin-bottom:0;">
+              <div class="wx-field">
+                <label for="ed-preset">快捷人设预设（persona_preset）</label>
+                <select id="ed-preset"></select>
+              </div>
+              <div class="wx-tier-desc" id="ed-preset-desc" style="margin-top:0.45rem;"></div>
+            </div>
+          </div>
+
+          <div class="wx-field" style="margin-top:0.75rem;">
+            <label for="ed-persona-prompt">
+              <span>自由文本人设（persona_prompt · 怎么说话）</span>
+              <span class="wx-mono" id="ed-persona-count">0 / 2000</span>
+            </label>
+            <textarea id="ed-persona-prompt" rows="3" maxlength="2000" placeholder="如：说话嘴毒、喜欢阴阳怪气损友吐槽，但真求助时给靠谱方案。"></textarea>
+          </div>
+
+          <div class="wx-field" style="margin-top:0.65rem;">
+            <label for="ed-reply-rules">
+              <span>群专属回复 / 触发规则（reply_rules · 什么时候回复、什么时候闭嘴）</span>
+              <span class="wx-mono" id="ed-rules-count">0 / 2000</span>
+            </label>
+            <textarea id="ed-reply-rules" rows="3" maxlength="2000" placeholder="注入 L1 意图路由（高优先级触发/静默边界）与 L2/L3 生成提示..."></textarea>
+            <div class="wx-chips-row">
+              <button type="button" class="wx-chip-btn" data-rule-sample="吹水吐槽可以积极回复，聊工作和正事时不插嘴">+ 吹水积极/工作闭嘴</button>
+              <button type="button" class="wx-chip-btn" data-rule-sample="群里冷场重启话题时主动暖场接一句；有人撩妹聊得开心时干脆别打扰">+ 冷场暖场/撩妹别打扰</button>
+              <button type="button" class="wx-chip-btn" data-rule-sample="群里有人撩妹气氛很好时自然进来神助攻帮腔">+ 撩妹气氛好时神助攻</button>
+            </div>
+          </div>
+
+          <details class="wx-details" id="ed-style-details">
+            <summary>人物画像卡（style_card · 预留，支持纯文本 ≤4000 字或 JSON ≤6000 字）</summary>
+            <div class="wx-details-body">
+              <div class="wx-field">
+                <label for="ed-style-card">
+                  <span>直接填纯文本，或粘贴 JSON 对象 / 数组</span>
+                  <button type="button" class="btn-action" id="btn-ed-format-json">校验 / 格式化 JSON</button>
+                </label>
+                <textarea id="ed-style-card" rows="4" class="wx-mono" placeholder="留空或输入人物画像文本 / JSON..."></textarea>
+              </div>
+            </div>
+          </details>
+
+          <div class="wx-form-footer">
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+              <button type="button" class="btn-danger-sm" id="btn-ed-reset">重置为默认</button>
+              <button type="button" class="btn-action" id="btn-ed-create-task">为此会话新建定时任务</button>
+            </div>
+            <div style="display:flex;gap:0.45rem;">
+              <button type="button" class="btn btn-ghost" id="btn-ed-cancel">取消</button>
+              <button type="submit" class="btn btn-accent" id="btn-ed-save">保存并热推</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <div class="list-group" id="wx-chats-list">
+        <div class="wx-empty">正在加载会话列表...</div>
+      </div>
     </section>
 
-    <div class="wx-filter-bar">
-      <div class="wx-filter-pills" id="wx-filter-pills">
-        <button type="button" class="wx-filter-pill active" data-filter="all">全部</button>
-        <button type="button" class="wx-filter-pill" data-filter="pending">待执行</button>
-        <button type="button" class="wx-filter-pill" data-filter="cron">周期任务</button>
-        <button type="button" class="wx-filter-pill" data-filter="ai_prompt">AI 定时生成</button>
+    <!-- ==================== TAB 2: 定时任务 ==================== -->
+    <section id="panel-tasks" class="hidden">
+      <div class="wx-filter-bar">
+        <div class="wx-filter-pills" id="wx-filter-pills">
+          <button type="button" class="wx-filter-pill active" data-filter="all">全部</button>
+          <button type="button" class="wx-filter-pill" data-filter="pending">待执行</button>
+          <button type="button" class="wx-filter-pill" data-filter="cron">周期任务</button>
+          <button type="button" class="wx-filter-pill" data-filter="ai_prompt">AI 定时生成</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.55rem;">
+          <span class="secondary" id="wx-task-count" style="font-size:0.8rem;">0 个任务</span>
+          <button type="button" class="btn btn-accent" id="btn-wx-new">+ 新增任务</button>
+        </div>
       </div>
-      <span class="secondary" id="wx-task-count" style="font-size:0.8rem;">0 个任务</span>
-    </div>
 
-    <div class="list-group" id="wx-tasks-list">
-      <div class="wx-empty">正在加载定时任务...</div>
-    </div>
+      <section class="card wx-form-card hidden" id="wx-form-card">
+        <form id="form-wx-task">
+          <div class="wx-form-banner hidden" id="wx-form-banner">
+            <span id="wx-form-banner-text">正在编辑任务</span>
+            <button type="button" class="btn-action" id="btn-wx-cancel-edit">取消编辑</button>
+          </div>
+
+          <div class="wx-form-grid">
+            <div class="wx-field">
+              <label for="wx-task-type">任务类型</label>
+              <select id="wx-task-type">
+                <option value="text" selected>纯文本提醒 (text)</option>
+                <option value="ai_prompt">AI 定时生成 (ai_prompt)</option>
+              </select>
+            </div>
+            <div class="wx-field">
+              <label for="wx-task-trigger">触发方式</label>
+              <select id="wx-task-trigger">
+                <option value="once" selected>一次性 (once)</option>
+                <option value="cron">周期 (cron)</option>
+              </select>
+            </div>
+            <div class="wx-field">
+              <label for="wx-task-tz">调度时区</label>
+              <select id="wx-task-tz">
+                <option value="Australia/Sydney" selected>Australia/Sydney (悉尼)</option>
+                <option value="Asia/Shanghai">Asia/Shanghai (上海/北京)</option>
+                <option value="Asia/Tokyo">Asia/Tokyo (东京)</option>
+                <option value="UTC">UTC</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="wx-form-grid">
+            <div class="wx-field">
+              <label for="wx-task-datetime" id="wx-time-label">执行时间</label>
+              <input type="datetime-local" id="wx-task-datetime" required />
+              <input type="text" id="wx-task-cron" class="hidden" placeholder="5 位 Cron，如 0 9 * * *" />
+            </div>
+            <div class="wx-field">
+              <label for="wx-task-room-pick">快捷选择已知会话</label>
+              <select id="wx-task-room-pick">
+                <option value="">— 手动输入或仅推 Bark —</option>
+              </select>
+            </div>
+            <div class="wx-field">
+              <label for="wx-task-room-name">推送对象名称（展示名）</label>
+              <input type="text" id="wx-task-room-name" placeholder="如 Billy 或 松江区睡觉集中营" />
+            </div>
+          </div>
+
+          <div class="wx-field" style="margin-bottom:0.65rem;">
+            <label for="wx-task-room-id">微信 ID / 群 ID（留空仅推 Bark）</label>
+            <input type="text" id="wx-task-room-id" class="wx-mono" placeholder="如 wxid_... 或 ...@chatroom" />
+          </div>
+
+          <div class="wx-field" style="margin-bottom:0.65rem;">
+            <label for="wx-task-content" id="wx-content-label">提醒内容</label>
+            <textarea id="wx-task-content" rows="2" placeholder="输入到点推送内容..." required></textarea>
+          </div>
+
+          <div class="wx-form-grid-2 hidden" id="wx-ai-fields">
+            <div class="wx-field">
+              <label for="wx-task-format">输出格式要求（format_spec，选填）</label>
+              <textarea id="wx-task-format" rows="2" placeholder="如：分条列出、不带多余寒暄、保留两位小数"></textarea>
+            </div>
+            <div class="wx-field">
+              <label for="wx-task-sources">指定信源（sources，选填，逗号或换行分隔）</label>
+              <textarea id="wx-task-sources" rows="2" placeholder="如：XE 实时汇率、中行现汇卖出价"></textarea>
+            </div>
+          </div>
+
+          <div class="wx-form-footer">
+            <label class="wx-checkbox">
+              <input type="checkbox" id="wx-task-bark" checked />
+              <span>微信超时 / 离线 / 503 时 3s 内自动降级 Bark 推送</span>
+            </label>
+            <div style="display:flex;gap:0.45rem;">
+              <button type="button" class="btn btn-ghost" id="btn-wx-cancel">取消</button>
+              <button type="submit" class="btn btn-accent" id="btn-wx-submit">添加任务</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <div class="list-group" id="wx-tasks-list">
+        <div class="wx-empty">正在加载定时任务...</div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 全局默认 & 指令 ==================== -->
+    <section id="panel-defaults" class="hidden">
+      <section class="card wx-form-card">
+        <h2 class="wx-section-title">全局默认会话设定（defaults）</h2>
+        <p class="group-footnote" style="margin-top:-0.35rem;margin-bottom:0.85rem;">
+          所有未单独覆盖字段的群聊与私聊会自动继承这里的默认值；保存后将递增全局版本号并推送到 Windows。
+        </p>
+
+        <form id="form-defaults">
+          <div class="wx-form-grid-2">
+            <div class="wx-field" style="display:flex;flex-direction:column;justify-content:center;">
+              <label>默认开启机器人回复（enabled）</label>
+              <label class="wx-switch" style="margin-top:0.25rem;">
+                <input type="checkbox" id="def-enabled" checked />
+                <span class="wx-switch-track"></span>
+                <span id="def-enabled-label">默认开启</span>
+              </label>
+            </div>
+            <div class="wx-field">
+              <label for="def-max-chars">默认回复字数上限（40~800，留空=220）</label>
+              <input type="number" id="def-max-chars" min="40" max="800" step="10" placeholder="全局默认 220" />
+            </div>
+          </div>
+
+          <div class="wx-slider-box">
+            <div class="wx-slider-head">
+              <strong style="font-size:0.86rem;">默认热情度（enthusiasm）</strong>
+              <span class="wx-pill wx-pill-type" id="def-enth-tier-badge">正常自然</span>
+            </div>
+            <div class="wx-slider-row">
+              <input type="range" id="def-enth-range" min="0" max="100" step="1" value="50" />
+              <input type="number" id="def-enth-num" class="wx-slider-num" min="0" max="100" value="50" />
+            </div>
+            <div class="wx-tier-metrics" id="def-enth-metrics"></div>
+            <div class="wx-tier-desc" id="def-enth-desc"></div>
+          </div>
+
+          <div class="wx-form-grid-2">
+            <div class="wx-slider-box" style="margin-bottom:0;">
+              <div class="wx-slider-head">
+                <strong style="font-size:0.84rem;">默认发散度（temperature）</strong>
+                <label class="wx-checkbox" style="font-size:0.78rem;">
+                  <input type="checkbox" id="def-temp-default" checked />
+                  <span>默认 0.7 (null)</span>
+                </label>
+              </div>
+              <div class="wx-slider-row">
+                <input type="range" id="def-temp-range" min="0" max="1.5" step="0.05" value="0.7" disabled />
+                <input type="number" id="def-temp-num" class="wx-slider-num" min="0" max="1.5" step="0.05" value="0.7" disabled />
+              </div>
+            </div>
+
+            <div class="wx-slider-box" style="margin-bottom:0;">
+              <div class="wx-field">
+                <label for="def-preset">默认人设预设（persona_preset）</label>
+                <select id="def-preset"></select>
+              </div>
+              <div class="wx-tier-desc" id="def-preset-desc" style="margin-top:0.45rem;"></div>
+            </div>
+          </div>
+
+          <div class="wx-field" style="margin-top:0.7rem;">
+            <label for="def-persona-prompt">默认自由文本人设（persona_prompt）</label>
+            <textarea id="def-persona-prompt" rows="2" maxlength="2000" placeholder="留空表示仅使用预设人设"></textarea>
+          </div>
+
+          <div class="wx-field" style="margin-top:0.65rem;">
+            <label for="def-reply-rules">默认回复/触发规则（reply_rules）</label>
+            <textarea id="def-reply-rules" rows="2" maxlength="2000" placeholder="留空表示沿用系统默认路由规则"></textarea>
+          </div>
+
+          <div class="wx-form-footer">
+            <span class="secondary" id="def-sync-info" style="font-size:0.78rem;"></span>
+            <button type="submit" class="btn btn-accent">保存全局默认并推送</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card wx-form-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.65rem;">
+          <h2 class="wx-section-title" style="margin:0;">双端同步控制</h2>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" id="btn-sync-replace">全量覆盖推送 (replace)</button>
+            <button type="button" class="btn btn-ghost" id="btn-sync-pull">通知 Windows 拉取 (pull)</button>
+          </div>
+        </div>
+        <p class="secondary" style="font-size:0.82rem;line-height:1.55;">
+          • 后台修改会立即落库树莓派 SQLite 并热推 Windows <code>:8765/chat-configs</code>；Windows 离线时自动忽略，开机后或每 5 分钟通过 <code>GET /api/chat-configs?since_version=N</code> 自动拉取。<br />
+          • 微信内发 <code>/</code> 命令修改会立即回写 <code>POST /api/chat-configs</code>，本后台刷新即可看到最新参数。
+        </p>
+      </section>
+
+      <section class="card">
+        <h2 class="wx-section-title">微信聊天内 <code>/</code> 快捷调参命令速查</h2>
+        <div class="wx-cmd-grid" id="wx-cmd-grid"></div>
+      </section>
+    </section>
   </main>
 
   <div class="toast hidden" id="toast"></div>
 
   <script>
+    const FALLBACK_PRESETS = {
+      default: { label: "默认朋友", description: "沿用系统默认靠谱朋友人设" },
+      sharp_tongue: { label: "嘴毒损友", description: "毒舌损友吐槽风，问正经事仍靠谱作答" },
+      chill: { label: "高冷简短", description: "冷静克制、惜字如金、直给结论" },
+      cheerful: { label: "捧场话痨", description: "乐观热情、爱接梗捧场" },
+      assistant: { label: "冷静助手", description: "客观专业、少开玩笑" },
+      custom: { label: "自定义", description: "不叠加预设文本，完全由 persona_prompt / style_card 控制" },
+    };
+
+    const FALLBACK_TIERS = [
+      { min: 0, max: 0, label: "潜水被动", cooldown: "关闭", hourly_limit: 0, streak: 0, active_window: "0s", description: "仅响应 @Bilin、永久规则及显式 reply_rules" },
+      { min: 1, max: 29, label: "高冷克制", cooldown: "30 分钟", hourly_limit: 1, streak: 1, active_window: "120s", description: "极少插话，回复简短克制" },
+      { min: 30, max: 65, label: "正常自然", cooldown: "15 分钟", hourly_limit: 2, streak: 2, active_window: "180s", description: "默认平衡态（推荐默认 50）" },
+      { min: 66, max: 85, label: "热情健谈", cooldown: "6 分钟", hourly_limit: 4, streak: 3, active_window: "240s", description: "积极接梗吐槽，语气更活泼" },
+      { min: 86, max: 100, label: "话痨显眼包", cooldown: "2 分钟", hourly_limit: 8, streak: 5, active_window: "300s", description: "爱凑热闹连聊，拆短句互动感强" },
+    ];
+
+    const WECHAT_COMMANDS = [
+      { cmd: "/config", aliases: "/cfg, /settings, /设定", desc: "查看当前聊天的开关、热情度、发散度、预设、人设与回复规则" },
+      { cmd: "/热情 80", aliases: "/enthusiasm, /warmth", desc: "调整热情度 0~100（0=潜水，50=正常，80+=热情话痨）" },
+      { cmd: "/temp 0.9", aliases: "/temperature, /温度", desc: "调整采样发散度 0~1.5，或 /temp default 恢复默认 0.7" },
+      { cmd: "/人设 嘴毒", aliases: "/persona", desc: "切换预设或自由描述（如 /人设 毒舌损友但正经事靠谱、/人设 清空）" },
+      { cmd: "/规则 吹水回复，聊工作不插嘴", aliases: "/rule, /replyrule", desc: "设置专属回复规则；支持 /规则 + 追加 与 /规则 清空" },
+      { cmd: "/bot off", aliases: "/开关 开|关", desc: "单群软开关（关闭后仍可发 /bot on 重新开启）" },
+      { cmd: "/set enthusiasm 70", aliases: "万能合并写法", desc: "支持 /set rule ...、/set max_chars 180、/set reset" },
+      { cmd: "/重置设定", aliases: "/resetconfig", desc: "一键清空当前聊天独立覆盖，恢复继承全局 defaults" },
+    ];
+
     const App = {
-      status: { online: false, enabled: false, game_mode: false, busy: false },
+      activeTab: "chats",
+      status: { online: false, enabled: false, game_mode: false, uptime_s: null, chat_config_version: null, busy: false },
+      piVersion: 1,
+      wxbotOnlineForChats: false,
+      wxbotVersion: null,
+      defaults: {
+        enabled: true,
+        enthusiasm: 50,
+        temperature: null,
+        persona_preset: "default",
+        persona_prompt: "",
+        reply_rules: "",
+        style_card: "",
+        max_reply_chars: null,
+      },
+      presets: FALLBACK_PRESETS,
+      tiers: FALLBACK_TIERS,
+      chats: [],
+      chatsById: new Map(),
+      chatFilter: "all",
+      chatQuery: "",
+      editingRoomId: null,
+
       tasks: [],
       tasksById: new Map(),
-      editingId: null,
-      filter: "all",
+      editingTaskId: null,
+      taskFilter: "all",
       pollTimer: null,
 
       init() {
+        // Tabs
+        document.querySelectorAll(".wx-tab").forEach((btn) => {
+          btn.addEventListener("click", () => this.switchTab(btn.dataset.tab));
+        });
+
+        // Top actions
         document.getElementById("btn-wx-toggle").addEventListener("click", () => this.handleToggle());
+        document.getElementById("btn-wx-sync").addEventListener("click", () => this.handleSync("replace"));
         document.getElementById("btn-wx-refresh").addEventListener("click", () => this.refreshAll(true));
-        document.getElementById("btn-wx-new").addEventListener("click", () => this.handleNewBtn());
-        document.getElementById("btn-wx-cancel").addEventListener("click", () => this.cancelEdit());
-        document.getElementById("btn-wx-cancel-edit").addEventListener("click", () => this.cancelEdit());
+
+        // Chat filters & add
+        document.querySelectorAll("#wx-chat-filters .wx-filter-pill").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            this.chatFilter = btn.dataset.filter || "all";
+            document.querySelectorAll("#wx-chat-filters .wx-filter-pill").forEach((b) => b.classList.toggle("active", b === btn));
+            this.renderChats();
+          });
+        });
+        document.getElementById("wx-chat-search").addEventListener("input", (e) => {
+          this.chatQuery = (e.target.value || "").trim().toLowerCase();
+          this.renderChats();
+        });
+        document.getElementById("btn-chat-add").addEventListener("click", () => {
+          document.getElementById("wx-add-chat-card").classList.toggle("hidden");
+        });
+        document.getElementById("btn-add-chat-cancel").addEventListener("click", () => {
+          document.getElementById("wx-add-chat-card").classList.add("hidden");
+        });
+        document.getElementById("form-add-chat").addEventListener("submit", (e) => this.handleAddManualChat(e));
+
+        // Chat editor bindings
+        this.bindEnthusiasmControls("ed");
+        this.bindTempControls("ed");
+        this.bindPresetSelect("ed");
+        document.getElementById("ed-enabled").addEventListener("change", (e) => {
+          document.getElementById("ed-enabled-label").textContent = e.target.checked ? "开启机器人回复" : "已静默（仅响应 /bot on）";
+        });
+        document.getElementById("ed-persona-prompt").addEventListener("input", (e) => {
+          document.getElementById("ed-persona-count").textContent = `${e.target.value.length} / 2000`;
+        });
+        document.getElementById("ed-reply-rules").addEventListener("input", (e) => {
+          document.getElementById("ed-rules-count").textContent = `${e.target.value.length} / 2000`;
+        });
+        document.querySelectorAll("[data-rule-sample]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const ta = document.getElementById("ed-reply-rules");
+            const sample = btn.dataset.ruleSample || "";
+            ta.value = ta.value.trim() ? `${ta.value.trim()}；${sample}` : sample;
+            document.getElementById("ed-rules-count").textContent = `${ta.value.length} / 2000`;
+          });
+        });
+        document.getElementById("btn-ed-format-json").addEventListener("click", () => this.formatStyleCardJson());
+        document.getElementById("btn-ed-close").addEventListener("click", () => this.closeChatEditor());
+        document.getElementById("btn-ed-cancel").addEventListener("click", () => this.closeChatEditor());
+        document.getElementById("btn-ed-reset").addEventListener("click", () => this.handleResetChat());
+        document.getElementById("btn-ed-create-task").addEventListener("click", () => this.jumpToNewTask(this.editingRoomId));
+        document.getElementById("form-chat-editor").addEventListener("submit", (e) => this.handleSaveChat(e));
+
+        // Defaults editor bindings
+        this.bindEnthusiasmControls("def");
+        this.bindTempControls("def");
+        this.bindPresetSelect("def");
+        document.getElementById("def-enabled").addEventListener("change", (e) => {
+          document.getElementById("def-enabled-label").textContent = e.target.checked ? "默认开启" : "默认静默";
+        });
+        document.getElementById("form-defaults").addEventListener("submit", (e) => this.handleSaveDefaults(e));
+        document.getElementById("btn-sync-replace").addEventListener("click", () => this.handleSync("replace"));
+        document.getElementById("btn-sync-pull").addEventListener("click", () => this.handleSync("pull"));
+
+        // Task bindings
+        document.getElementById("btn-wx-new").addEventListener("click", () => this.handleNewTaskBtn());
+        document.getElementById("btn-wx-cancel").addEventListener("click", () => this.cancelTaskEdit());
+        document.getElementById("btn-wx-cancel-edit").addEventListener("click", () => this.cancelTaskEdit());
         document.getElementById("wx-task-trigger").addEventListener("change", () => this.syncTriggerInputs());
         document.getElementById("wx-task-type").addEventListener("change", () => this.syncTaskTypeInputs());
-        document.getElementById("form-wx-task").addEventListener("submit", (e) => this.handleSubmit(e));
-
+        document.getElementById("wx-task-room-pick").addEventListener("change", (e) => {
+          const rid = e.target.value;
+          if (!rid) return;
+          const chat = this.chatsById.get(rid);
+          document.getElementById("wx-task-room-id").value = rid;
+          if (chat) document.getElementById("wx-task-room-name").value = chat.display_name || "";
+        });
+        document.getElementById("form-wx-task").addEventListener("submit", (e) => this.handleTaskSubmit(e));
         document.querySelectorAll("#wx-filter-pills .wx-filter-pill").forEach((btn) => {
           btn.addEventListener("click", () => {
-            this.filter = btn.dataset.filter || "all";
-            document.querySelectorAll("#wx-filter-pills .wx-filter-pill").forEach((b) => {
-              b.classList.toggle("active", b === btn);
-            });
+            this.taskFilter = btn.dataset.filter || "all";
+            document.querySelectorAll("#wx-filter-pills .wx-filter-pill").forEach((b) => b.classList.toggle("active", b === btn));
             this.renderTasks();
           });
         });
 
+        this.populatePresetOptions();
+        this.renderCommandCheatsheet();
         this.syncTriggerInputs();
         this.syncTaskTypeInputs();
         this.setDefaultDateTime(true);
         this.refreshAll(false);
+
         this.pollTimer = setInterval(() => {
           if (!document.hidden) this.refreshStatus();
         }, 30000);
       },
 
       esc(s) {
-        return String(s || "")
+        return String(s ?? "")
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
@@ -403,7 +1130,13 @@
         el.textContent = msg;
         el.classList.remove("hidden");
         clearTimeout(window.__wxToastTimer);
-        window.__wxToastTimer = setTimeout(() => el.classList.add("hidden"), 2500);
+        window.__wxToastTimer = setTimeout(() => el.classList.add("hidden"), 2800);
+      },
+
+      copyText(text, label = "已复制") {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => this.toast(`${label}：${text}`)).catch(() => {});
+        }
       },
 
       async api(url, opts = {}) {
@@ -413,130 +1146,105 @@
           ...opts,
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        if (!res.ok) throw new Error(data.detail || data.error || `HTTP ${res.status}`);
         return data;
       },
 
-      toLocalDateTimeInput(dateObj) {
-        const pad = (n) => String(n).padStart(2, "0");
-        return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+      switchTab(tab) {
+        this.activeTab = tab;
+        document.querySelectorAll(".wx-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+        document.getElementById("panel-chats").classList.toggle("hidden", tab !== "chats");
+        document.getElementById("panel-tasks").classList.toggle("hidden", tab !== "tasks");
+        document.getElementById("panel-defaults").classList.toggle("hidden", tab !== "defaults");
       },
 
-      setDefaultDateTime(force = false) {
-        const input = document.getElementById("wx-task-datetime");
-        if (!force && input.value) return;
-        input.value = this.toLocalDateTimeInput(new Date(Date.now() + 10 * 60 * 1000));
+      getTierFor(val) {
+        const n = Math.max(0, Math.min(100, Number(val) || 0));
+        return this.tiers.find((t) => n >= t.min && n <= t.max) || this.tiers[2] || FALLBACK_TIERS[2];
       },
 
-      handleNewBtn() {
-        const card = document.getElementById("wx-form-card");
-        if (this.editingId !== null) {
-          this.resetForm();
-          this.toggleForm(true);
-          return;
-        }
-        this.toggleForm(card.classList.contains("hidden"));
+      updateEnthusiasmUI(prefix, val) {
+        const n = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+        document.getElementById(`${prefix}-enth-range`).value = n;
+        document.getElementById(`${prefix}-enth-num`).value = n;
+        const tier = this.getTierFor(n);
+        document.getElementById(`${prefix}-enth-tier-badge`).textContent = `${n} · ${tier.label}`;
+        document.getElementById(`${prefix}-enth-metrics`).innerHTML = `
+          <div class="wx-metric-chip"><span>主动插话冷却</span><strong>${this.esc(tier.cooldown)}</strong></div>
+          <div class="wx-metric-chip"><span>每小时主动上限</span><strong>${this.esc(tier.hourly_limit)} 次</strong></div>
+          <div class="wx-metric-chip"><span>保底连聊轮数</span><strong>${this.esc(tier.streak)} 轮</strong></div>
+          <div class="wx-metric-chip"><span>活跃窗口</span><strong>${this.esc(tier.active_window)}</strong></div>
+        `;
+        document.getElementById(`${prefix}-enth-desc`).textContent = tier.description;
       },
 
-      toggleForm(show) {
-        const card = document.getElementById("wx-form-card");
-        const btn = document.getElementById("btn-wx-new");
-        card.classList.toggle("hidden", !show);
-        btn.textContent = show ? "收起表单" : "+ 新增任务";
-        if (show) this.setDefaultDateTime(false);
-        else if (this.editingId !== null) this.resetForm();
+      bindEnthusiasmControls(prefix) {
+        const range = document.getElementById(`${prefix}-enth-range`);
+        const num = document.getElementById(`${prefix}-enth-num`);
+        range.addEventListener("input", () => this.updateEnthusiasmUI(prefix, range.value));
+        num.addEventListener("input", () => {
+          if (num.value !== "") this.updateEnthusiasmUI(prefix, num.value);
+        });
+        this.updateEnthusiasmUI(prefix, 50);
       },
 
-      syncTriggerInputs() {
-        const trigger = document.getElementById("wx-task-trigger").value;
-        const dt = document.getElementById("wx-task-datetime");
-        const cron = document.getElementById("wx-task-cron");
-        const label = document.getElementById("wx-time-label");
-        dt.classList.toggle("hidden", trigger !== "once");
-        dt.required = trigger === "once";
-        cron.classList.toggle("hidden", trigger !== "cron");
-        cron.required = trigger === "cron";
-        label.textContent = trigger === "cron" ? "Cron 表达式（5 位）" : "执行时间";
+      bindTempControls(prefix) {
+        const chk = document.getElementById(`${prefix}-temp-default`);
+        const range = document.getElementById(`${prefix}-temp-range`);
+        const num = document.getElementById(`${prefix}-temp-num`);
+        const sync = () => {
+          const isDef = chk.checked;
+          range.disabled = isDef;
+          num.disabled = isDef;
+        };
+        chk.addEventListener("change", sync);
+        range.addEventListener("input", () => { num.value = range.value; });
+        num.addEventListener("input", () => {
+          const v = Math.max(0, Math.min(1.5, Number(num.value) || 0));
+          range.value = v;
+        });
+        sync();
       },
 
-      syncTaskTypeInputs() {
-        const type = document.getElementById("wx-task-type").value;
-        const isAi = type === "ai_prompt";
-        document.getElementById("wx-ai-fields").classList.toggle("hidden", !isAi);
-        document.getElementById("wx-content-label").textContent = isAi ? "AI 生成指令" : "提醒内容";
-        document.getElementById("wx-task-content").placeholder = isAi
-          ? "输入 AI 生成指令，如：播报今日澳元兑人民币汇率并附简要趋势..."
-          : "输入到点推送内容...";
+      populatePresetOptions() {
+        ["ed-preset", "def-preset"].forEach((id) => {
+          const sel = document.getElementById(id);
+          const prev = sel.value || "default";
+          sel.innerHTML = Object.entries(this.presets).map(([key, meta]) =>
+            `<option value="${this.esc(key)}">${this.esc(meta.label)} (${this.esc(key)})</option>`
+          ).join("");
+          sel.value = this.presets[prev] ? prev : "default";
+        });
+        this.updatePresetDesc("ed");
+        this.updatePresetDesc("def");
       },
 
-      resetForm() {
-        this.editingId = null;
-        document.getElementById("wx-form-banner").classList.add("hidden");
-        document.getElementById("btn-wx-submit").textContent = "添加任务";
-        document.getElementById("wx-task-type").value = "text";
-        document.getElementById("wx-task-trigger").value = "once";
-        document.getElementById("wx-task-tz").value = "Australia/Sydney";
-        document.getElementById("wx-task-cron").value = "";
-        document.getElementById("wx-task-room-name").value = "";
-        document.getElementById("wx-task-room-id").value = "";
-        document.getElementById("wx-task-content").value = "";
-        document.getElementById("wx-task-format").value = "";
-        document.getElementById("wx-task-sources").value = "";
-        document.getElementById("wx-task-bark").checked = true;
-        this.setDefaultDateTime(true);
-        this.syncTriggerInputs();
-        this.syncTaskTypeInputs();
+      bindPresetSelect(prefix) {
+        document.getElementById(`${prefix}-preset`).addEventListener("change", () => this.updatePresetDesc(prefix));
       },
 
-      cancelEdit() {
-        this.resetForm();
-        this.toggleForm(false);
+      updatePresetDesc(prefix) {
+        const key = document.getElementById(`${prefix}-preset`).value;
+        const meta = this.presets[key] || FALLBACK_PRESETS.default;
+        document.getElementById(`${prefix}-preset-desc`).textContent = meta.description || "";
       },
 
-      startEdit(id) {
-        const item = this.tasksById.get(Number(id));
-        if (!item) return this.toast("未找到任务，请刷新重试");
-
-        this.editingId = item.id;
-        document.getElementById("wx-form-banner-text").textContent = `正在编辑任务 #${item.id}`;
-        document.getElementById("wx-form-banner").classList.remove("hidden");
-        document.getElementById("btn-wx-submit").textContent = "保存修改";
-        document.getElementById("wx-task-type").value = item.task_type === "ai_prompt" ? "ai_prompt" : "text";
-        document.getElementById("wx-task-trigger").value = item.trigger_type === "cron" ? "cron" : "once";
-
-        const tzSel = document.getElementById("wx-task-tz");
-        const tzVal = item.timezone || "Australia/Sydney";
-        if (!Array.from(tzSel.options).some((o) => o.value === tzVal)) {
-          tzSel.add(new Option(tzVal, tzVal));
-        }
-        tzSel.value = tzVal;
-
-        if (item.trigger_type === "cron") {
-          document.getElementById("wx-task-cron").value = item.run_at || "";
-        } else {
-          const parsed = new Date(item.run_at || "");
-          document.getElementById("wx-task-datetime").value = Number.isNaN(parsed.getTime())
-            ? (item.run_at || "").slice(0, 16)
-            : this.toLocalDateTimeInput(parsed);
-        }
-
-        document.getElementById("wx-task-room-name").value = item.room_name || "";
-        document.getElementById("wx-task-room-id").value = item.room_id || "";
-        document.getElementById("wx-task-content").value = item.content || "";
-        document.getElementById("wx-task-format").value = item.format_spec || "";
-        const srcText = Array.isArray(item.sources) ? item.sources.join("、") : (item.sources || "");
-        document.getElementById("wx-task-sources").value = srcText;
-        document.getElementById("wx-task-bark").checked = Boolean(item.fallback_bark);
-
-        this.syncTriggerInputs();
-        this.syncTaskTypeInputs();
-        this.toggleForm(true);
-        document.getElementById("wx-form-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      renderCommandCheatsheet() {
+        document.getElementById("wx-cmd-grid").innerHTML = WECHAT_COMMANDS.map((c) => `
+          <div class="wx-cmd-item">
+            <div class="wx-cmd-head">
+              <span class="wx-cmd-code">${this.esc(c.cmd)}</span>
+              <button type="button" class="btn-action" onclick="App.copyText('${this.esc(c.cmd)}', '已复制命令')">复制</button>
+            </div>
+            <div class="wx-cmd-desc"><strong>别名：</strong>${this.esc(c.aliases)}</div>
+            <div class="wx-cmd-desc">${this.esc(c.desc)}</div>
+          </div>
+        `).join("");
       },
 
       async refreshAll(showToast = false) {
-        await Promise.all([this.refreshStatus(), this.loadTasks()]);
-        if (showToast) this.toast("状态与任务已刷新");
+        await Promise.all([this.refreshStatus(), this.loadChats(), this.loadTasks()]);
+        if (showToast) this.toast("状态、会话配置与定时任务已刷新");
       },
 
       async refreshStatus() {
@@ -545,39 +1253,79 @@
           this.status.online = Boolean(data.online);
           this.status.enabled = Boolean(data.enabled);
           this.status.game_mode = Boolean(data.game_mode);
+          this.status.uptime_s = typeof data.uptime_s === "number" ? data.uptime_s : null;
+          this.status.chat_config_version =
+            typeof data.chat_config_version === "number" ? data.chat_config_version : null;
         } catch (_) {
           this.status.online = false;
           this.status.enabled = false;
           this.status.game_mode = false;
+          this.status.uptime_s = null;
+          this.status.chat_config_version = null;
         }
         this.renderStatus();
       },
 
+      formatUptime(sec) {
+        if (typeof sec !== "number" || sec < 0) return "";
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        if (h > 0) return `${h}h${m}m`;
+        return `${m}m`;
+      },
+
       renderStatus() {
         const badge = document.getElementById("wx-status-badge");
-        const btn = document.getElementById("btn-wx-toggle");
+        const verBadge = document.getElementById("wx-ver-badge");
+        const btnToggle = document.getElementById("btn-wx-toggle");
+        const btnSync = document.getElementById("btn-wx-sync");
+
         badge.className = "wx-status-badge";
         if (!this.status.online) {
           badge.classList.add("wx-badge-offline");
           badge.textContent = "离线";
-          btn.disabled = true;
-          btn.textContent = "暂停 / 恢复";
-          btn.className = "btn btn-outline";
-          return;
-        }
-        if (this.status.game_mode) {
-          badge.classList.add("wx-badge-game");
-          badge.textContent = "游戏静默中";
-        } else if (this.status.enabled) {
-          badge.classList.add("wx-badge-running");
-          badge.textContent = "在线运行";
+          btnToggle.disabled = true;
+          btnToggle.textContent = "暂停 / 恢复";
+          btnToggle.className = "btn btn-outline";
+          btnSync.disabled = true;
         } else {
-          badge.classList.add("wx-badge-paused");
-          badge.textContent = "已暂停";
+          const up = this.status.uptime_s !== null ? ` · ${this.formatUptime(this.status.uptime_s)}` : "";
+          if (this.status.game_mode) {
+            badge.classList.add("wx-badge-game");
+            badge.textContent = `游戏静默中${up}`;
+          } else if (this.status.enabled) {
+            badge.classList.add("wx-badge-running");
+            badge.textContent = `在线运行${up}`;
+          } else {
+            badge.classList.add("wx-badge-paused");
+            badge.textContent = `已暂停${up}`;
+          }
+          btnToggle.disabled = this.status.busy;
+          btnToggle.textContent = this.status.enabled ? "暂停" : "恢复";
+          btnToggle.className = this.status.enabled ? "btn btn-outline" : "btn btn-accent";
+          btnSync.disabled = false;
         }
-        btn.disabled = this.status.busy;
-        btn.textContent = this.status.enabled ? "暂停" : "恢复";
-        btn.className = this.status.enabled ? "btn btn-outline" : "btn btn-accent";
+
+        const winVer = this.status.chat_config_version ?? this.wxbotVersion;
+        verBadge.className = "wx-ver-badge";
+        if (!this.status.online) {
+          verBadge.textContent = `主库 v${this.piVersion} · 离线编辑`;
+        } else if (winVer !== null && winVer === this.piVersion) {
+          verBadge.classList.add("wx-ver-synced");
+          verBadge.textContent = `v${this.piVersion} 已同步`;
+        } else if (winVer !== null) {
+          verBadge.classList.add("wx-ver-lag");
+          verBadge.textContent = `主库 v${this.piVersion} / Win v${winVer}`;
+        } else {
+          verBadge.textContent = `主库 v${this.piVersion}`;
+        }
+
+        const syncInfo = document.getElementById("def-sync-info");
+        if (syncInfo) {
+          syncInfo.textContent = this.status.online
+            ? `当前主库版本 v${this.piVersion}${winVer !== null ? ` · Windows 版本 v${winVer}` : ""}`
+            : `当前主库版本 v${this.piVersion}（Windows 离线，保存后上线自动同步）`;
+        }
       },
 
       async handleToggle() {
@@ -603,12 +1351,476 @@
         }
       },
 
+      async handleSync(mode = "replace") {
+        try {
+          const res = await this.api("/api/wxbot/chat-configs/sync", {
+            method: "POST",
+            body: JSON.stringify({ mode }),
+          });
+          this.toast(mode === "pull" ? "已通知 Windows 反向拉取最新配置" : `已全量推送主库 v${res.version} 至 Windows`);
+          await Promise.all([this.refreshStatus(), this.loadChats()]);
+        } catch (err) {
+          this.toast(err.message || "同步失败（Windows 可能离线）");
+        }
+      },
+
+      // ==================== CHATS ====================
+      async loadChats() {
+        try {
+          const data = await this.api("/api/wxbot/chats");
+          this.piVersion = Number(data.version || 1);
+          this.wxbotOnlineForChats = Boolean(data.wxbot_online);
+          this.wxbotVersion = typeof data.wxbot_version === "number" ? data.wxbot_version : null;
+          if (data.defaults) this.defaults = data.defaults;
+          if (data.presets) {
+            this.presets = data.presets;
+            this.populatePresetOptions();
+          }
+          if (Array.isArray(data.enthusiasm_tiers) && data.enthusiasm_tiers.length) {
+            this.tiers = data.enthusiasm_tiers;
+          }
+          this.chats = Array.isArray(data.chats) ? data.chats : [];
+          this.chatsById.clear();
+          this.chats.forEach((c) => this.chatsById.set(c.room_id, c));
+
+          document.getElementById("tab-count-chats").textContent = String(this.chats.length);
+          this.renderStatus();
+          this.renderChats();
+          this.populateDefaultsForm();
+          this.populateTaskRoomPicker();
+        } catch (err) {
+          document.getElementById("wx-chats-list").innerHTML =
+            `<div class="wx-empty">会话列表加载失败：${this.esc(err.message)}</div>`;
+        }
+      },
+
+      populateTaskRoomPicker() {
+        const sel = document.getElementById("wx-task-room-pick");
+        const cur = sel.value;
+        sel.innerHTML = `<option value="">— 手动输入或仅推 Bark —</option>` +
+          this.chats.map((c) => {
+            const tag = c.chat_type === "group" ? "[群]" : "[私]";
+            return `<option value="${this.esc(c.room_id)}">${tag} ${this.esc(c.display_name || c.room_id)}</option>`;
+          }).join("");
+        if (cur && this.chatsById.has(cur)) sel.value = cur;
+      },
+
+      renderChats() {
+        const filtered = this.chats.filter((c) => {
+          if (this.chatFilter === "group" && c.chat_type !== "group") return false;
+          if (this.chatFilter === "private" && c.chat_type !== "private") return false;
+          if (this.chatFilter === "override" && !c.has_override) return false;
+          if (this.chatQuery) {
+            const hay = `${c.display_name || ""} ${c.room_id || ""}`.toLowerCase();
+            if (!hay.includes(this.chatQuery)) return false;
+          }
+          return true;
+        });
+
+        const listEl = document.getElementById("wx-chats-list");
+        if (filtered.length === 0) {
+          listEl.innerHTML = `<div class="wx-empty">当前筛选下暂无会话。你可以点击右上角「+ 添加会话」，或待 Windows <code>wxbot</code> 在线后自动同步监听列表。</div>`;
+          return;
+        }
+
+        listEl.innerHTML = filtered.map((c) => {
+          const cfg = c.effective_config || this.defaults;
+          const tier = this.getTierFor(cfg.enthusiasm);
+          const presetMeta = this.presets[cfg.persona_preset] || FALLBACK_PRESETS.default;
+          const tempLabel = cfg.temperature === null || cfg.temperature === undefined ? "默认 0.7" : String(cfg.temperature);
+          const ridEsc = this.esc(c.room_id);
+          const previews = [];
+          if (cfg.persona_prompt) previews.push(`人设：${cfg.persona_prompt}`);
+          if (cfg.reply_rules) previews.push(`规则：${cfg.reply_rules}`);
+
+          return `
+            <div class="wx-chat-row ${cfg.enabled ? "" : "is-disabled"}">
+              <div class="wx-chat-main">
+                <div class="wx-chat-title-line">
+                  <span class="wx-pill ${c.chat_type === "group" ? "wx-pill-type" : "wx-pill-text"}">${c.chat_type === "group" ? "群聊" : "私聊"}</span>
+                  <span class="wx-chat-name">${this.esc(c.display_name || c.room_id)}</span>
+                  <span class="wx-pill ${c.has_override ? "wx-pill-ai" : "wx-pill-text"}">${c.has_override ? "已自定义" : "继承默认"}</span>
+                  ${c.online_in_wxbot ? `<span class="wx-pill wx-pill-green">监听中</span>` : ""}
+                  <span class="wx-chat-id" title="点击复制 room_id" onclick="App.copyText('${ridEsc}', '已复制 room_id')">${ridEsc}</span>
+                </div>
+                <div class="wx-chat-stats">
+                  <span class="wx-pill wx-pill-text">热情 ${this.esc(cfg.enthusiasm)} · ${this.esc(tier.label)}</span>
+                  <span class="wx-pill wx-pill-text">发散 ${this.esc(tempLabel)}</span>
+                  <span class="wx-pill wx-pill-text">预设 ${this.esc(presetMeta.label)}</span>
+                  ${cfg.max_reply_chars ? `<span class="wx-pill wx-pill-text">限 ${this.esc(cfg.max_reply_chars)} 字</span>` : ""}
+                </div>
+                ${previews.length ? `<div class="wx-chat-preview">${this.esc(previews.join("\n"))}</div>` : ""}
+              </div>
+              <div class="wx-chat-actions">
+                <label class="wx-switch" title="单群软开关">
+                  <input type="checkbox" ${cfg.enabled ? "checked" : ""} onchange="App.quickToggleChat('${ridEsc}', this.checked)" />
+                  <span class="wx-switch-track"></span>
+                </label>
+                <button type="button" class="btn-action" onclick="App.openChatEditor('${ridEsc}')">设定</button>
+                <button type="button" class="btn-action" onclick="App.jumpToNewTask('${ridEsc}')">定时</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      },
+
+      async quickToggleChat(roomId, enabled) {
+        const chat = this.chatsById.get(roomId);
+        try {
+          const res = await this.api("/api/chat-configs", {
+            method: "POST",
+            body: JSON.stringify({
+              room_id: roomId,
+              source: "web_ui",
+              display_name: chat ? (chat.display_name || "") : "",
+              enabled: Boolean(enabled),
+            }),
+          });
+          const syncText = res.pushed ? "并已热推 Windows" : "（Windows 离线，已存主库）";
+          this.toast(`${enabled ? "已开启" : "已静默"}该会话${syncText}`);
+          await this.loadChats();
+        } catch (err) {
+          this.toast(err.message || "更新失败");
+          await this.loadChats();
+        }
+      },
+
+      handleAddManualChat(e) {
+        e.preventDefault();
+        const rid = document.getElementById("add-chat-room-id").value.trim();
+        const name = document.getElementById("add-chat-display-name").value.trim();
+        if (!rid) return this.toast("请填写 room_id");
+        document.getElementById("add-chat-room-id").value = "";
+        document.getElementById("add-chat-display-name").value = "";
+        document.getElementById("wx-add-chat-card").classList.add("hidden");
+        this.openChatEditor(rid, name);
+      },
+
+      openChatEditor(roomId, fallbackName = "") {
+        const chat = this.chatsById.get(roomId);
+        const cfg = chat ? (chat.effective_config || this.defaults) : { ...this.defaults, display_name: fallbackName };
+        this.editingRoomId = roomId;
+
+        document.getElementById("ed-banner-title").textContent = `编辑会话：${cfg.display_name || fallbackName || roomId}`;
+        document.getElementById("ed-banner-id").textContent = roomId;
+        document.getElementById("ed-display-name").value = cfg.display_name || fallbackName || "";
+        document.getElementById("ed-max-chars").value = cfg.max_reply_chars ?? "";
+        document.getElementById("ed-enabled").checked = Boolean(cfg.enabled);
+        document.getElementById("ed-enabled-label").textContent = cfg.enabled ? "开启机器人回复" : "已静默（仅响应 /bot on）";
+
+        this.updateEnthusiasmUI("ed", cfg.enthusiasm ?? 50);
+
+        const isTempNull = cfg.temperature === null || cfg.temperature === undefined;
+        document.getElementById("ed-temp-default").checked = isTempNull;
+        document.getElementById("ed-temp-range").disabled = isTempNull;
+        document.getElementById("ed-temp-num").disabled = isTempNull;
+        const tempVal = isTempNull ? 0.7 : cfg.temperature;
+        document.getElementById("ed-temp-range").value = tempVal;
+        document.getElementById("ed-temp-num").value = tempVal;
+
+        document.getElementById("ed-preset").value = this.presets[cfg.persona_preset] ? cfg.persona_preset : "default";
+        this.updatePresetDesc("ed");
+
+        const pp = cfg.persona_prompt || "";
+        document.getElementById("ed-persona-prompt").value = pp;
+        document.getElementById("ed-persona-count").textContent = `${pp.length} / 2000`;
+
+        const rr = cfg.reply_rules || "";
+        document.getElementById("ed-reply-rules").value = rr;
+        document.getElementById("ed-rules-count").textContent = `${rr.length} / 2000`;
+
+        const sc = cfg.style_card;
+        const scText = (sc && typeof sc === "object") ? JSON.stringify(sc, null, 2) : (sc || "");
+        document.getElementById("ed-style-card").value = scText;
+        document.getElementById("ed-style-details").open = Boolean(scText.trim());
+
+        const card = document.getElementById("wx-chat-editor-card");
+        card.classList.remove("hidden");
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      },
+
+      closeChatEditor() {
+        this.editingRoomId = null;
+        document.getElementById("wx-chat-editor-card").classList.add("hidden");
+      },
+
+      parseStyleCardInput(raw) {
+        const trimmed = (raw || "").trim();
+        if (!trimmed) return "";
+        if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+          try {
+            return JSON.parse(trimmed);
+          } catch (err) {
+            throw new Error(`style_card JSON 语法无效：${err.message}`);
+          }
+        }
+        return raw;
+      },
+
+      formatStyleCardJson() {
+        const ta = document.getElementById("ed-style-card");
+        const trimmed = ta.value.trim();
+        if (!trimmed) return this.toast("style_card 当前为空");
+        try {
+          const parsed = JSON.parse(trimmed);
+          ta.value = JSON.stringify(parsed, null, 2);
+          this.toast("JSON 校验通过并已格式化");
+        } catch (err) {
+          this.toast(`非有效 JSON（将按纯文本保存）：${err.message}`);
+        }
+      },
+
+      async handleSaveChat(e) {
+        e.preventDefault();
+        if (!this.editingRoomId) return;
+
+        let style_card;
+        try {
+          style_card = this.parseStyleCardInput(document.getElementById("ed-style-card").value);
+        } catch (err) {
+          return this.toast(err.message);
+        }
+
+        const maxCharsRaw = document.getElementById("ed-max-chars").value.trim();
+        const isTempNull = document.getElementById("ed-temp-default").checked;
+
+        const payload = {
+          room_id: this.editingRoomId,
+          source: "web_ui",
+          display_name: document.getElementById("ed-display-name").value.trim(),
+          enabled: document.getElementById("ed-enabled").checked,
+          enthusiasm: Math.round(Number(document.getElementById("ed-enth-num").value)),
+          temperature: isTempNull ? null : Number(document.getElementById("ed-temp-num").value),
+          persona_preset: document.getElementById("ed-preset").value,
+          persona_prompt: document.getElementById("ed-persona-prompt").value,
+          reply_rules: document.getElementById("ed-reply-rules").value,
+          style_card,
+          max_reply_chars: maxCharsRaw === "" ? null : Math.round(Number(maxCharsRaw)),
+        };
+
+        try {
+          const res = await this.api("/api/chat-configs", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          const msg = res.pushed
+            ? `已保存 (v${res.version}) 并热推 Windows 生效`
+            : `已保存到树莓派主库 (v${res.version})，Windows 上线后自动同步`;
+          this.toast(msg);
+          this.closeChatEditor();
+          await Promise.all([this.loadChats(), this.refreshStatus()]);
+        } catch (err) {
+          this.toast(err.message || "保存失败");
+        }
+      },
+
+      async handleResetChat() {
+        if (!this.editingRoomId) return;
+        if (!confirm(`确定清空 ${this.editingRoomId} 的独立设定并恢复继承全局默认？`)) return;
+        try {
+          const res = await this.api("/api/chat-configs", {
+            method: "POST",
+            body: JSON.stringify({ room_id: this.editingRoomId, source: "web_ui", reset: true }),
+          });
+          this.toast(res.pushed ? `已重置并热推 Windows (v${res.version})` : `已重置主库 (v${res.version})`);
+          this.closeChatEditor();
+          await Promise.all([this.loadChats(), this.refreshStatus()]);
+        } catch (err) {
+          this.toast(err.message || "重置失败");
+        }
+      },
+
+      populateDefaultsForm() {
+        const d = this.defaults || {};
+        document.getElementById("def-enabled").checked = d.enabled !== false;
+        document.getElementById("def-enabled-label").textContent = d.enabled !== false ? "默认开启" : "默认静默";
+        document.getElementById("def-max-chars").value = d.max_reply_chars ?? "";
+        this.updateEnthusiasmUI("def", d.enthusiasm ?? 50);
+
+        const isTempNull = d.temperature === null || d.temperature === undefined;
+        document.getElementById("def-temp-default").checked = isTempNull;
+        document.getElementById("def-temp-range").disabled = isTempNull;
+        document.getElementById("def-temp-num").disabled = isTempNull;
+        const tv = isTempNull ? 0.7 : d.temperature;
+        document.getElementById("def-temp-range").value = tv;
+        document.getElementById("def-temp-num").value = tv;
+
+        document.getElementById("def-preset").value = this.presets[d.persona_preset] ? d.persona_preset : "default";
+        this.updatePresetDesc("def");
+        document.getElementById("def-persona-prompt").value = d.persona_prompt || "";
+        document.getElementById("def-reply-rules").value = d.reply_rules || "";
+      },
+
+      async handleSaveDefaults(e) {
+        e.preventDefault();
+        const maxCharsRaw = document.getElementById("def-max-chars").value.trim();
+        const isTempNull = document.getElementById("def-temp-default").checked;
+        const defaults = {
+          enabled: document.getElementById("def-enabled").checked,
+          enthusiasm: Math.round(Number(document.getElementById("def-enth-num").value)),
+          temperature: isTempNull ? null : Number(document.getElementById("def-temp-num").value),
+          persona_preset: document.getElementById("def-preset").value,
+          persona_prompt: document.getElementById("def-persona-prompt").value,
+          reply_rules: document.getElementById("def-reply-rules").value,
+          max_reply_chars: maxCharsRaw === "" ? null : Math.round(Number(maxCharsRaw)),
+        };
+
+        try {
+          const res = await this.api("/api/chat-configs", {
+            method: "POST",
+            body: JSON.stringify({ source: "web_ui", defaults }),
+          });
+          this.toast(res.pushed
+            ? `全局默认已更新 (v${res.version}) 并全量推送 Windows`
+            : `全局默认已保存 (v${res.version})，Windows 上线后自动同步`);
+          await Promise.all([this.loadChats(), this.refreshStatus()]);
+        } catch (err) {
+          this.toast(err.message || "保存全局默认失败");
+        }
+      },
+
+      jumpToNewTask(roomId) {
+        this.switchTab("tasks");
+        this.resetTaskForm();
+        const chat = this.chatsById.get(roomId);
+        if (roomId) {
+          document.getElementById("wx-task-room-id").value = roomId;
+          document.getElementById("wx-task-room-name").value = chat ? (chat.display_name || "") : "";
+          const pick = document.getElementById("wx-task-room-pick");
+          if (this.chatsById.has(roomId)) pick.value = roomId;
+        }
+        this.toggleTaskForm(true);
+        document.getElementById("wx-form-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      },
+
+      // ==================== TASKS (原有定时助手功能完整保留) ====================
+      toLocalDateTimeInput(dateObj) {
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+      },
+
+      setDefaultDateTime(force = false) {
+        const input = document.getElementById("wx-task-datetime");
+        if (!force && input.value) return;
+        input.value = this.toLocalDateTimeInput(new Date(Date.now() + 10 * 60 * 1000));
+      },
+
+      handleNewTaskBtn() {
+        const card = document.getElementById("wx-form-card");
+        if (this.editingTaskId !== null) {
+          this.resetTaskForm();
+          this.toggleTaskForm(true);
+          return;
+        }
+        this.toggleTaskForm(card.classList.contains("hidden"));
+      },
+
+      toggleTaskForm(show) {
+        const card = document.getElementById("wx-form-card");
+        const btn = document.getElementById("btn-wx-new");
+        card.classList.toggle("hidden", !show);
+        btn.textContent = show ? "收起表单" : "+ 新增任务";
+        if (show) this.setDefaultDateTime(false);
+        else if (this.editingTaskId !== null) this.resetTaskForm();
+      },
+
+      syncTriggerInputs() {
+        const trigger = document.getElementById("wx-task-trigger").value;
+        const dt = document.getElementById("wx-task-datetime");
+        const cron = document.getElementById("wx-task-cron");
+        const label = document.getElementById("wx-time-label");
+        dt.classList.toggle("hidden", trigger !== "once");
+        dt.required = trigger === "once";
+        cron.classList.toggle("hidden", trigger !== "cron");
+        cron.required = trigger === "cron";
+        label.textContent = trigger === "cron" ? "Cron 表达式（5 位）" : "执行时间";
+      },
+
+      syncTaskTypeInputs() {
+        const type = document.getElementById("wx-task-type").value;
+        const isAi = type === "ai_prompt";
+        document.getElementById("wx-ai-fields").classList.toggle("hidden", !isAi);
+        document.getElementById("wx-content-label").textContent = isAi ? "AI 生成指令" : "提醒内容";
+        document.getElementById("wx-task-content").placeholder = isAi
+          ? "输入 AI 生成指令，如：播报今日澳元兑人民币汇率并附简要趋势..."
+          : "输入到点推送内容...";
+      },
+
+      resetTaskForm() {
+        this.editingTaskId = null;
+        document.getElementById("wx-form-banner").classList.add("hidden");
+        document.getElementById("btn-wx-submit").textContent = "添加任务";
+        document.getElementById("wx-task-type").value = "text";
+        document.getElementById("wx-task-trigger").value = "once";
+        document.getElementById("wx-task-tz").value = "Australia/Sydney";
+        document.getElementById("wx-task-cron").value = "";
+        document.getElementById("wx-task-room-pick").value = "";
+        document.getElementById("wx-task-room-name").value = "";
+        document.getElementById("wx-task-room-id").value = "";
+        document.getElementById("wx-task-content").value = "";
+        document.getElementById("wx-task-format").value = "";
+        document.getElementById("wx-task-sources").value = "";
+        document.getElementById("wx-task-bark").checked = true;
+        this.setDefaultDateTime(true);
+        this.syncTriggerInputs();
+        this.syncTaskTypeInputs();
+      },
+
+      cancelTaskEdit() {
+        this.resetTaskForm();
+        this.toggleTaskForm(false);
+      },
+
+      startEditTask(id) {
+        const item = this.tasksById.get(Number(id));
+        if (!item) return this.toast("未找到任务，请刷新重试");
+
+        this.editingTaskId = item.id;
+        document.getElementById("wx-form-banner-text").textContent = `正在编辑任务 #${item.id}`;
+        document.getElementById("wx-form-banner").classList.remove("hidden");
+        document.getElementById("btn-wx-submit").textContent = "保存修改";
+        document.getElementById("wx-task-type").value = item.task_type === "ai_prompt" ? "ai_prompt" : "text";
+        document.getElementById("wx-task-trigger").value = item.trigger_type === "cron" ? "cron" : "once";
+
+        const tzSel = document.getElementById("wx-task-tz");
+        const tzVal = item.timezone || "Australia/Sydney";
+        if (!Array.from(tzSel.options).some((o) => o.value === tzVal)) {
+          tzSel.add(new Option(tzVal, tzVal));
+        }
+        tzSel.value = tzVal;
+
+        if (item.trigger_type === "cron") {
+          document.getElementById("wx-task-cron").value = item.run_at || "";
+        } else {
+          const parsed = new Date(item.run_at || "");
+          document.getElementById("wx-task-datetime").value = Number.isNaN(parsed.getTime())
+            ? (item.run_at || "").slice(0, 16)
+            : this.toLocalDateTimeInput(parsed);
+        }
+
+        document.getElementById("wx-task-room-name").value = item.room_name || "";
+        document.getElementById("wx-task-room-id").value = item.room_id || "";
+        document.getElementById("wx-task-room-pick").value = this.chatsById.has(item.room_id) ? item.room_id : "";
+        document.getElementById("wx-task-content").value = item.content || "";
+        document.getElementById("wx-task-format").value = item.format_spec || "";
+        const srcText = Array.isArray(item.sources) ? item.sources.join("、") : (item.sources || "");
+        document.getElementById("wx-task-sources").value = srcText;
+        document.getElementById("wx-task-bark").checked = Boolean(item.fallback_bark);
+
+        this.syncTriggerInputs();
+        this.syncTaskTypeInputs();
+        this.toggleTaskForm(true);
+        document.getElementById("wx-form-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      },
+
       async loadTasks() {
         try {
           const data = await this.api("/api/tasks?limit=100");
           this.tasks = data.items || [];
           this.tasksById.clear();
           this.tasks.forEach((item) => this.tasksById.set(Number(item.id), item));
+          const pendingCount = this.tasks.filter((t) => t.status === "PENDING").length;
+          document.getElementById("tab-count-tasks").textContent = String(pendingCount);
           this.renderTasks();
         } catch (err) {
           document.getElementById("wx-tasks-list").innerHTML =
@@ -680,9 +1892,9 @@
 
       renderTasks() {
         const filtered = this.tasks.filter((item) => {
-          if (this.filter === "pending") return item.status === "PENDING";
-          if (this.filter === "cron") return item.trigger_type === "cron";
-          if (this.filter === "ai_prompt") return item.task_type === "ai_prompt";
+          if (this.taskFilter === "pending") return item.status === "PENDING";
+          if (this.taskFilter === "cron") return item.trigger_type === "cron";
+          if (this.taskFilter === "ai_prompt") return item.task_type === "ai_prompt";
           return true;
         });
 
@@ -727,15 +1939,15 @@
               </div>
               <div class="wx-task-actions">
                 ${this.renderStatusPill(item.status)}
-                <button type="button" class="btn-action" onclick="App.startEdit(${item.id})">编辑</button>
-                <button type="button" class="btn-danger-sm" onclick="App.handleDelete(${item.id})">删除</button>
+                <button type="button" class="btn-action" onclick="App.startEditTask(${item.id})">编辑</button>
+                <button type="button" class="btn-danger-sm" onclick="App.handleDeleteTask(${item.id})">删除</button>
               </div>
             </div>
           `;
         }).join("");
       },
 
-      async handleSubmit(event) {
+      async handleTaskSubmit(event) {
         event.preventDefault();
         const task_type = document.getElementById("wx-task-type").value;
         const trigger_type = document.getElementById("wx-task-trigger").value;
@@ -775,12 +1987,12 @@
         };
 
         try {
-          if (this.editingId !== null) {
-            await this.api(`/api/tasks/${this.editingId}`, {
+          if (this.editingTaskId !== null) {
+            await this.api(`/api/tasks/${this.editingTaskId}`, {
               method: "PUT",
               body: JSON.stringify(payload),
             });
-            this.toast(`任务 #${this.editingId} 已更新`);
+            this.toast(`任务 #${this.editingTaskId} 已更新`);
           } else {
             await this.api("/api/tasks", {
               method: "POST",
@@ -788,18 +2000,18 @@
             });
             this.toast("定时任务已创建");
           }
-          this.resetForm();
-          this.toggleForm(false);
+          this.resetTaskForm();
+          this.toggleTaskForm(false);
           await this.loadTasks();
         } catch (err) {
           this.toast(err.message || "保存失败");
         }
       },
 
-      async handleDelete(id) {
+      async handleDeleteTask(id) {
         try {
           await this.api(`/api/tasks/${id}`, { method: "DELETE" });
-          if (this.editingId === Number(id)) this.cancelEdit();
+          if (this.editingTaskId === Number(id)) this.cancelTaskEdit();
           this.toast("任务已删除");
           await this.loadTasks();
         } catch (err) {

@@ -167,3 +167,26 @@ class ScheduledTask(Base):
     fallback_bark = Column(Boolean, nullable=False, default=True)
     status = Column(String(32), nullable=False, default="PENDING", index=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)
+
+
+class WxBotConfigMeta(Base):
+    """Singleton metadata row storing global wxbot chat-config version and defaults."""
+
+    __tablename__ = "wxbot_config_meta"
+
+    id = Column(Integer, primary_key=True)
+    version = Column(Integer, nullable=False, default=1)
+    defaults_json = Column(Text, nullable=False, default="{}")
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class WxBotChatConfig(Base):
+    """Per-chat override settings for Windows wxbot (Source of Truth on Pi)."""
+
+    __tablename__ = "wxbot_chat_configs"
+
+    room_id = Column(String(128), primary_key=True, index=True)
+    display_name = Column(String(120), nullable=False, default="")
+    chat_type = Column(String(16), nullable=False, default="")  # 'group' | 'private' | ''
+    overrides_json = Column(Text, nullable=False, default="{}")
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)

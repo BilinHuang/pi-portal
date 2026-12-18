@@ -138,10 +138,10 @@ def ensure_schema_migrations():
                 WHERE NOT EXISTS (SELECT 1 FROM services WHERE slug='wechat-archive')
             """))
 
-        # 4. Ensure wxbot-scheduler service card exists on upgraded databases
+        # 4. Ensure wxbot-scheduler service card exists and upgrades legacy title on existing databases
         if svc_rows:
             existing_wxbot = conn.execute(
-                text("SELECT 1 FROM services WHERE slug = 'wxbot-scheduler' LIMIT 1;")
+                text("SELECT name FROM services WHERE slug = 'wxbot-scheduler' LIMIT 1;")
             ).fetchone()
             if not existing_wxbot:
                 conn.execute(
@@ -152,11 +152,23 @@ def ensure_schema_migrations():
                     ),
                     {
                         "slug": "wxbot-scheduler",
-                        "name": "微信定时助手",
-                        "desc": "Windows 微信机器人开关控制与 AI 定时推送调度中心（3s 降级 Bark）。",
-                        "icon": "💬",
+                        "name": "微信 Bot 后台",
+                        "desc": "Windows 微信机器人总控台：会话热情度/人设/回复规则同步、全局开关与 AI 定时推送调度。",
+                        "icon": "🤖",
                         "tier": "15+",
                         "url": "/apps/wxbot-scheduler",
+                    },
+                )
+            elif existing_wxbot[0] == "微信定时助手":
+                conn.execute(
+                    text(
+                        "UPDATE services SET name = :name, description = :desc, icon = :icon "
+                        "WHERE slug = 'wxbot-scheduler' AND name = '微信定时助手';"
+                    ),
+                    {
+                        "name": "微信 Bot 后台",
+                        "desc": "Windows 微信机器人总控台：会话热情度/人设/回复规则同步、全局开关与 AI 定时推送调度。",
+                        "icon": "🤖",
                     },
                 )
 
