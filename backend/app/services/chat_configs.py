@@ -421,7 +421,13 @@ def list_merged_chats(
     for item in live_chats or []:
         if not isinstance(item, dict):
             continue
-        rid = str(item.get("room_id") or "").strip()
+        rid = str(
+            item.get("room_id")
+            or item.get("chat_id")
+            or item.get("wxid")
+            or item.get("id")
+            or ""
+        ).strip()
         if not rid:
             continue
         row = db_rows.get(rid)
@@ -452,18 +458,19 @@ def list_merged_chats(
 
     # 2. Add any Pi DB configured rooms not present in live list (e.g., Windows offline)
     for rid, row in db_rows.items():
-        if rid in merged:
+        rid_clean = str(rid or "").strip()
+        if not rid_clean or rid_clean in merged:
             continue
         overrides = _load_json_dict(row.overrides_json)
         eff = merge_room_config(defaults, row)
-        merged[rid] = {
-            "room_id": rid,
-            "chat_type": infer_chat_type(rid, row.chat_type or ""),
-            "display_name": row.display_name or rid,
+        merged[rid_clean] = {
+            "room_id": rid_clean,
+            "chat_type": infer_chat_type(rid_clean, row.chat_type or ""),
+            "display_name": row.display_name or rid_clean,
             "has_override": bool(overrides),
             "online_in_wxbot": False,
             "overrides": overrides,
-            "effective_config": {"room_id": rid, **eff},
+            "effective_config": {"room_id": rid_clean, **eff},
         }
 
     # 3. Also surface rooms known from scheduled_tasks so user can configure them easily
